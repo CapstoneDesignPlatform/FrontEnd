@@ -1,57 +1,51 @@
-import { useState } from "react";
-import { useLocation } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Link, Navigate, useParams } from "react-router-dom";
 import { Card, CardContent, CardHeader, CardTitle } from "../../components/ui/card";
 import { Button } from "../../components/ui/button";
 import { Badge } from "../../components/ui/badge";
-import { CheckCircle2, Circle, CreditCard, Edit } from "lucide-react";
+import { ArrowLeft, CheckCircle2, Circle, CreditCard, Edit } from "lucide-react";
 import { ExpertBidModal } from "../../components/modals/ExpertBidModal";
+import { guestLookupApi } from "../../../api/guestLookup";
+import { mockGuestRequests } from "../../../mocks/guestLookup";
+import { guestRequestSteps, type GuestRequestDetail } from "../../../types/guestLookup";
 
+const steps = guestRequestSteps.map((name, index) => ({ id: index + 1, name }));
+
+/**
+ * 예시 모드에서는 휴대폰 확인을 마친 번호로 등록한 의뢰만 보여주고, 아니면 의뢰 확인 화면으로 보낸다.
+ * 서버 API가 없는 실제 서버 모드에서는 기존처럼 데모 의뢰를 보여준다.
+ */
 export function GuestRequestView() {
-  const location = useLocation();
-  const requestCode = location.state?.requestCode || "REQ-20260406-ABCD";
+  const { projectCode = "" } = useParams();
+  // undefined: 조회 중, null: 볼 수 없는 의뢰
+  const [request, setRequest] = useState<GuestRequestDetail | null | undefined>(
+    guestLookupApi ? undefined : mockGuestRequests[0],
+  );
 
-  // 현재 진행중인 의뢰 데모 데이터
-  const [projectData, setProjectData] = useState({
-    id: 1,
-    registrationDate: "2026-04-01",
-    industry: "건설업",
-    businessType: "법인 사업자",
-    category: "필요 면허",
-    requiredLicense: "일반건설업(토목공사업)",
-    currentIndustry: "비건설업",
-    assetScale: "50억원",
-    currentStep: 3,
-    bids: [
-      { id: 1, expertName: "김전문", companyName: "건설면허 컨설팅", phone: "010-1234-5678", email: "kim@pro.com", expertIntro: "건설 면허 10년 경력자입니다.", proposedAmount: 2500000, confirmedAmount: 0, isSelected: false },
-      { id: 2, expertName: "이상담", companyName: "면허취득 도우미", phone: "010-2345-6789", email: "lee@help.com", expertIntro: "신속한 처리를 약속드립니다.", proposedAmount: 2300000, confirmedAmount: 0, isSelected: false },
-      { id: 3, expertName: "박컨설팅", companyName: "건설업 전문가", phone: "010-3456-7890", email: "park@biz.com", expertIntro: "최상의 컨설팅을 제공합니다.", proposedAmount: 2800000, confirmedAmount: 0, isSelected: false },
-    ],
-  });
+  useEffect(() => {
+    if (!guestLookupApi) return;
+    let active = true;
+    setRequest(undefined);
+    guestLookupApi.getRequest(projectCode).then((found) => {
+      if (active) setRequest(found);
+    });
+    return () => {
+      active = false;
+    };
+  }, [projectCode]);
+
+  if (request === undefined) return null;
+  if (request === null) return <Navigate to="/check-request" replace />;
+  return <GuestRequestContent key={request.projectCode} request={request} />;
+}
+
+function GuestRequestContent({ request }: { request: GuestRequestDetail }) {
+  const requestCode = request.projectCode;
+  const companyInfo = request.companyInfo;
+  const [projectData, setProjectData] = useState(request);
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedBid, setSelectedBid] = useState<any | null>(null);
-
-  // 기업 정보 데모 데이터
-  const companyInfo = {
-    companyName: "(주)테스트건설",
-    businessNumber: "123-45-67890",
-    representative: "홍길동",
-    address: "서울특별시 강남구 테헤란로 123",
-    phoneNumber: "02-1234-5678",
-    email: "test@example.com",
-    establishDate: "2020-01-15",
-    capital: "100,000,000원",
-  };
-
-  const steps = [
-    { id: 1, name: "필요 정보 등록" },
-    { id: 2, name: "마감" },
-    { id: 3, name: "결재" },
-    { id: 4, name: "진단시작" },
-    { id: 5, name: "협회 경유" },
-    { id: 6, name: "작성 완료 및 발송" },
-    { id: 7, name: "수령" },
-  ];
 
   const formatCurrency = (amount: number) => {
     return `₩${amount.toLocaleString()}`;
@@ -91,6 +85,12 @@ export function GuestRequestView() {
 
   return (
     <div className="space-y-8">
+      {guestLookupApi && (
+        <Link to="/check-request" className="inline-flex items-center gap-1 text-sm text-blue-600 hover:underline">
+          <ArrowLeft className="h-4 w-4" />
+          비회원 의뢰 목록
+        </Link>
+      )}
       <div className="flex items-center justify-between">
         <h1 className="text-3xl">비회원 의뢰 조회</h1>
         <div className="text-right">
