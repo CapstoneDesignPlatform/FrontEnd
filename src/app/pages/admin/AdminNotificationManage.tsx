@@ -18,6 +18,8 @@ interface NotificationMember {
   memberStatus: "active" | "suspended";
   usedCount: number;
   remainingCount: number;
+  /** 무제한 등급이면 잔여 횟수를 쓰지 않는다. */
+  unlimited?: boolean;
   serviceStatus: "continue" | "suspended";
   lastAdjustment?: { delta: number; reason: string };
 }
@@ -130,14 +132,18 @@ export function AdminNotificationManage() {
     if (!sharedBalance || member.memberNumber !== mockExpertMembership.memberNumber) return member;
     return {
       ...member,
-      grade: mockExpertMembership.grade,
+      grade: sharedBalance.grade,
+      unlimited: sharedBalance.unlimited,
       company: mockExpertProfileDto.expert_profile.company_name,
       email: mockExpertProfileDto.user.email,
       usedCount: sharedBalance.usedCount,
       remainingCount: sharedBalance.remainingCount,
+      serviceStatus: sharedBalance.suspended ? "suspended" as const : "continue" as const,
       lastAdjustment: sharedBalance.lastAdjustment,
     };
   });
+  const isSharedMember = (member: NotificationMember) =>
+    Boolean(sharedBalance) && member.memberNumber === mockExpertMembership.memberNumber;
 
   const rows = members.map((member) => {
     const draft = drafts[member.id] ?? emptyDraft;
@@ -152,10 +158,21 @@ export function AdminNotificationManage() {
     setDrafts((prev) => ({ ...prev, [id]: { ...(prev[id] ?? emptyDraft), ...change } }));
   };
 
-  const handleToggleService = (member: NotificationMember, status: NotificationMember["serviceStatus"]) => {
+  const storageError = "이 브라우저에 변경사항을 저장할 수 없습니다. 브라우저 저장 공간을 확인해 주세요.";
+
+  const handleToggleService = async (member: NotificationMember, status: NotificationMember["serviceStatus"]) => {
     const serviceStatus = status === "continue" ? "suspended" : "continue";
     if (isEditing) {
       updateDraft(member.id, { serviceStatus });
+      return;
+    }
+    if (isSharedMember(member)) {
+      setSaveError("");
+      try {
+        await saveMockExpertAlertBalance({ suspended: serviceStatus === "suspended" });
+      } catch {
+        setSaveError(storageError);
+      }
       return;
     }
     setMembers((prev) =>
@@ -166,19 +183,23 @@ export function AdminNotificationManage() {
   const handleSave = async () => {
     if (!canSave || isSaving) return;
     setSaveError("");
-    const target = rows.find(({ member }) => member.memberNumber === mockExpertMembership.memberNumber);
-    if (sharedBalance && target?.hasAdjustment && target.balance !== null) {
+    const target = rows.find(({ member }) => isSharedMember(member));
+    const adjustment = target?.hasAdjustment && target.balance !== null
+      ? { before: target.member.remainingCount, after: target.balance, reason: target.draft.reason.trim() }
+      : undefined;
+    const suspended = target && target.serviceStatus !== target.member.serviceStatus
+      ? target.serviceStatus === "suspended"
+      : undefined;
+    if (adjustment || suspended !== undefined) {
       setIsSaving(true);
       try {
-        const saved = await saveMockExpertAlertBalance(
-          target.member.remainingCount, target.balance, target.draft.reason.trim(),
-        );
+        const saved = await saveMockExpertAlertBalance({ adjustment, suspended });
         if (!saved) {
           setSaveError("다른 화면에서 잔여 횟수가 변경되었습니다. 조정 후 횟수를 다시 확인해 주세요.");
           return;
         }
       } catch {
-        setSaveError("이 브라우저에 변경사항을 저장할 수 없습니다. 브라우저 저장 공간을 확인해 주세요.");
+        setSaveError(storageError);
         return;
       } finally {
         setIsSaving(false);
@@ -228,7 +249,7 @@ export function AdminNotificationManage() {
           gradeLabel(m.grade),
           mockExpertPlans[m.grade].alertLimit,
           m.usedCount,
-          m.remainingCount,
+          m.unlimited ? "무제한" : m.remainingCount,
           m.serviceStatus === "continue" ? "계속" : "정지",
         ]),
       ]);
@@ -341,6 +362,10 @@ export function AdminNotificationManage() {
                 >
                   {isEditing && (
                     <td className="min-w-48 border-b border-r border-gray-200 px-2 py-2">
+                      {m.unlimited ? (
+                        <p className="text-gray-600">무제한 등급은 횟수를 조정하지 않습니다.</p>
+                      ) : (
+                      <>
                       <div className="flex items-center gap-1">
                         <select
                           aria-label={`${m.memberNumber} 조정 유형`}
@@ -376,6 +401,8 @@ export function AdminNotificationManage() {
                         )}
                         {error && <p className="mt-1 text-red-700">{error}</p>}
                       </div>
+                      </>
+                      )}
                     </td>
                   )}
                   <td className="border-b border-r border-gray-200 px-2 py-1 text-center">
@@ -414,7 +441,7 @@ export function AdminNotificationManage() {
                     {m.usedCount}
                   </td>
                   <td className="border-b border-r border-gray-200 px-2 py-1 text-center font-semibold">
-                    {m.remainingCount}
+                    {m.unlimited ? "무제한" : m.remainingCount}
                     {m.lastAdjustment && (
                       <p className="mt-1 min-w-24 max-w-48 break-words text-left font-normal text-gray-600">
                         최근 {Math.abs(m.lastAdjustment.delta)}회 {m.lastAdjustment.delta > 0 ? "추가" : "차감"} · {m.lastAdjustment.reason}

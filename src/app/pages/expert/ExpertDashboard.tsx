@@ -27,7 +27,7 @@ import {
 import { AsyncStateCard } from "../../components/common/AsyncStateCard";
 import { ExpertPlanPicker } from "../../components/expert/ExpertPlanPicker";
 import { getExpertProfile, getMyBids } from "../../../api/expert";
-import { mockExpertMembership, mockExpertPlans, mockExpertProfileDto } from "../../../mocks/expert";
+import { mockExpertPlans, mockExpertProfileDto } from "../../../mocks/expert";
 import { useMockExpertAlertBalance } from "../../../mocks/expertAlertBalance";
 import type { ExpertProfileFormVM, MyBidItemVM } from "../../../types/expert";
 import { useAsyncData } from "../../hooks/useAsyncData";
@@ -101,9 +101,11 @@ export function ExpertDashboard() {
   const VerificationIcon = verification.icon;
   const membership = sharedBalance && profile.userId === mockExpertProfileDto.user.id
     ? {
-        grade: mockExpertPlans[mockExpertMembership.grade].grade,
+        grade: mockExpertPlans[sharedBalance.grade].grade,
+        unlimited: sharedBalance.unlimited,
         remainingAlerts: sharedBalance.remainingCount,
         usedAlerts: sharedBalance.usedCount,
+        suspended: sharedBalance.suspended,
       }
     : null;
 
@@ -144,7 +146,7 @@ export function ExpertDashboard() {
             <div>
               <dt className="text-sm text-slate-600">남은 의뢰 알림 횟수</dt>
               <dd className="mt-1 font-semibold tabular-nums text-blue-700">
-                {membership.remainingAlerts.toLocaleString("ko-KR")}회
+                {membership.unlimited ? "무제한" : `${membership.remainingAlerts.toLocaleString("ko-KR")}회`}
               </dd>
             </div>
             <div>
@@ -156,6 +158,11 @@ export function ExpertDashboard() {
           </dl>
         ) : (
           <p className="text-sm text-slate-600">이용권 조회를 준비 중입니다.</p>
+        )}
+        {membership?.suspended && (
+          <p role="status" className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+            알림 서비스가 정지된 상태입니다. 정지 중에는 새 의뢰 알림을 받지 않으며 횟수도 차감되지 않습니다.
+          </p>
         )}
         {membership && <ExpertPlanPicker currentGrade={membership.grade} />}
       </Card>

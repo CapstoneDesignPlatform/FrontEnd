@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { mockExpertPlans } from "../../../mocks/expert";
+import { completeMockPlanPurchase, type ExpertPlanGrade } from "../../../mocks/expertAlertBalance";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { cn } from "../ui/utils";
@@ -10,10 +11,15 @@ function alertAllowance(plan: Plan) {
   return typeof plan.alertLimit === "number" ? `${plan.alertLimit}회` : plan.alertLimit;
 }
 
+const gradeKeyOf = (plan: Plan) =>
+  (Object.keys(mockExpertPlans) as ExpertPlanGrade[]).find((key) => mockExpertPlans[key] === plan);
+
 export function ExpertPlanPicker({ currentGrade }: { currentGrade: Plan["grade"] }) {
   const [selected, setSelected] = useState<Plan | null>(null);
   const [draft, setDraft] = useState<Plan | null>(null);
   const [step, setStep] = useState<"summary" | "choose" | "review">("summary");
+  const [isPaying, setIsPaying] = useState(false);
+  const [notice, setNotice] = useState<{ text: string; isError: boolean } | null>(null);
   const pickerId = useId();
   const toggleRef = useRef<HTMLButtonElement>(null);
   const reviewHeadingRef = useRef<HTMLHeadingElement>(null);
@@ -24,7 +30,29 @@ export function ExpertPlanPicker({ currentGrade }: { currentGrade: Plan["grade"]
 
   const choosePlan = () => {
     setDraft(selected);
+    setNotice(null);
     setStep("choose");
+  };
+
+  // 실제 결제 없이, 결제가 확인됐을 때 일어날 등급 변경과 횟수 지급만 예시로 처리한다.
+  const completePurchase = async () => {
+    const grade = selected && gradeKeyOf(selected);
+    if (!selected || !grade || isPaying) return;
+    setIsPaying(true);
+    try {
+      await completeMockPlanPurchase(grade);
+      setNotice({
+        text: `결제가 확인되어 ${selected.grade} 이용권(새 의뢰 알림 ${alertAllowance(selected)})이 적용되었습니다.`,
+        isError: false,
+      });
+      setSelected(null);
+      setStep("summary");
+      toggleRef.current?.focus();
+    } catch {
+      setNotice({ text: "이 브라우저에 변경사항을 저장할 수 없습니다. 브라우저 저장 공간을 확인해 주세요.", isError: true });
+    } finally {
+      setIsPaying(false);
+    }
   };
 
   const navigation = {
@@ -43,9 +71,11 @@ export function ExpertPlanPicker({ currentGrade }: { currentGrade: Plan["grade"]
             주문 내용 확인
           </h3>
         ) : (
-          <p role="status" className="text-sm text-slate-700">
-            {selected && step === "summary" && (
+          <p role="status" className={cn("text-sm", notice?.isError ? "text-red-700" : "text-slate-700")}>
+            {selected && step === "summary" ? (
               <>선택한 이용권 <strong>{selected.grade}</strong> · 알림 {alertAllowance(selected)} · {selected.price.toLocaleString("ko-KR")}원</>
+            ) : (
+              step === "summary" && notice?.text
             )}
           </p>
         )}
@@ -130,18 +160,31 @@ export function ExpertPlanPicker({ currentGrade }: { currentGrade: Plan["grade"]
               </div>
             </dl>
             <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-              <p className="text-xs text-slate-600">예시 주문입니다. 실제 결제는 연동 후 이용할 수 있습니다.</p>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={() => {
-                  setStep("summary");
-                  toggleRef.current?.focus();
-                }}
-              >
-                닫기
-              </Button>
+              <p className="text-xs text-slate-600">
+                {selected.price > 0
+                  ? "예시 주문입니다. 실제 결제는 연동 후 이용할 수 있습니다. 아래 버튼은 결제 없이 결제 확인 이후의 등급 변경과 횟수 지급만 처리합니다."
+                  : "무료 등급은 결제 없이 이용합니다."}
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={isPaying}
+                  onClick={() => {
+                    setStep("summary");
+                    toggleRef.current?.focus();
+                  }}
+                >
+                  닫기
+                </Button>
+                {selected.price > 0 && (
+                  <Button type="button" size="sm" disabled={isPaying} onClick={completePurchase}>
+                    예시 결제 완료 처리
+                  </Button>
+                )}
+              </div>
+              {notice?.isError && <p role="alert" className="w-full text-sm text-red-700">{notice.text}</p>}
             </div>
           </>
         )}

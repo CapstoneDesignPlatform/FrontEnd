@@ -2,22 +2,31 @@ import { useSyncExternalStore } from "react";
 import { shouldUseMockApi } from "../api/apiMode";
 import {
   applyAlertDelivery,
+  applyPlanPurchase,
   parseAlertUsage,
   type AlertDeliveryOutcome,
   type AlertUsage,
 } from "../app/utils/alertBalance";
-import { mockExpertMembership } from "./expert";
+import { mockExpertMembership, mockExpertPlans } from "./expert";
 
 const storageKey = `jindanmatch.mock.alertBalance.v1.${mockExpertMembership.memberNumber}`;
 
+export type ExpertPlanGrade = keyof typeof mockExpertPlans;
+
 interface AlertBalance extends AlertUsage {
+  grade: ExpertPlanGrade;
   lastAdjustment?: { delta: number; reason: string };
 }
 
+const isUnlimited = (grade: ExpertPlanGrade) => typeof mockExpertPlans[grade].alertLimit !== "number";
+
 const initialBalance: AlertBalance = {
+  grade: mockExpertMembership.grade,
   remainingCount: mockExpertMembership.initialRemainingAlerts,
   usedCount: mockExpertMembership.initialUsedAlerts,
   deliveredJobPostIds: [],
+  suspended: false,
+  unlimited: isUnlimited(mockExpertMembership.grade),
 };
 
 function readBalance(raw: string | null): AlertBalance {
@@ -26,9 +35,15 @@ function readBalance(raw: string | null): AlertBalance {
     const saved = JSON.parse(raw);
     const usage = parseAlertUsage(saved, initialBalance.usedCount);
     if (!usage) return initialBalance;
+    const grade: ExpertPlanGrade = Object.keys(mockExpertPlans).includes(saved.grade)
+      ? saved.grade
+      : initialBalance.grade;
     const adjustment = saved.lastAdjustment;
     return {
       ...usage,
+      grade,
+      // 무제한 여부는 등급에서 정해지므로 저장된 값보다 등급을 따른다.
+      unlimited: isUnlimited(grade),
       lastAdjustment: Number.isSafeInteger(adjustment?.delta) && typeof adjustment.reason === "string"
         ? { delta: adjustment.delta, reason: adjustment.reason }
         : undefined,
@@ -75,28 +90,69 @@ export function useMockExpertAlertBalance() {
   return shouldUseMockApi ? readBalance(raw) : null;
 }
 
-/** 관리자가 잔여 횟수를 직접 조정한다. 사용 횟수와 처리된 의뢰 기록은 그대로 둔다. */
-export async function saveMockExpertAlertBalance(before: number, after: number, reason: string) {
+interface AdminChange {
+  adjustment?: { before: number; after: number; reason: string };
+  suspended?: boolean;
+}
+
+/**
+ * 관리자가 잔여 횟수를 조정하거나 알림 서비스를 정지·재개한다. 사용 횟수와 처리된 의뢰 기록은 그대로 둔다.
+ * 조정하려는 사이 다른 화면에서 잔여 횟수가 바뀌었으면 아무것도 저장하지 않고 false를 돌려준다.
+ */
+export async function saveMockExpertAlertBalance({ adjustment, suspended }: AdminChange) {
   return withBalanceLock(() => {
     const current = readBalance(window.localStorage.getItem(storageKey));
-    if (current.remainingCount !== before) return false;
+    if (adjustment && current.remainingCount !== adjustment.before) return false;
 
     writeBalance({
       ...current,
-      remainingCount: after,
-      lastAdjustment: { delta: after - before, reason },
+      ...(adjustment && {
+        remainingCount: adjustment.after,
+        lastAdjustment: { delta: adjustment.after - adjustment.before, reason: adjustment.reason },
+      }),
+      ...(suspended !== undefined && { suspended }),
     });
     return true;
   });
 }
 
-/** 새 의뢰 알림 1건의 발송 결과를 기록한다. 실제로 차감됐을 때만 저장한다. */
+/**
+ * 이용권 결제가 확인된 것으로 처리해 등급을 바꾸고 등급에 정해진 횟수를 지급한다.
+ * 실제 결제는 하지 않는다. 결제 연동 후에는 서버가 결제 확인 시점에 처리할 일이다.
+ */
+export async function completeMockPlanPurchase(grade: ExpertPlanGrade) {
+  return withBalanceLock(() => {
+    const current = readBalance(window.localStorage.getItem(storageKey));
+    const plan = mockExpertPlans[grade];
+    const granted = typeof plan.alertLimit === "number" ? plan.alertLimit : "unlimited";
+
+    writeBalance({
+      ...current,
+      ...applyPlanPurchase(current, granted),
+      grade,
+      // 무제한이 되면 이전 횟수 조정 내역은 더 이상 잔여 횟수를 설명하지 못하므로 지운다.
+      lastAdjustment: granted === "unlimited"
+        ? undefined
+        : { delta: granted, reason: `${plan.grade} 이용권 결제` },
+    });
+  });
+}
+
+/** 예시 회원의 등급, 횟수, 발송 기록, 정지 상태를 처음 상태로 되돌린다. */
+export async function resetMockExpertAlertBalance() {
+  return withBalanceLock(() => {
+    window.localStorage.removeItem(storageKey);
+    window.dispatchEvent(new Event(storageKey));
+  });
+}
+
+/** 새 의뢰 알림 1건의 발송 결과를 기록한다. 알림이 실제로 나갔을 때만 저장한다. */
 export async function recordMockAlertDelivery(jobPostId: number, success: boolean): Promise<AlertDeliveryOutcome> {
   return withBalanceLock(() => {
     const current = readBalance(window.localStorage.getItem(storageKey));
     const { usage, outcome } = applyAlertDelivery(current, { jobPostId, success });
-    if (outcome === "deducted") {
-      writeBalance({ ...usage, lastAdjustment: current.lastAdjustment });
+    if (outcome === "deducted" || outcome === "delivered") {
+      writeBalance({ ...current, ...usage });
     }
     return outcome;
   });
