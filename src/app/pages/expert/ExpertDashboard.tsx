@@ -100,7 +100,11 @@ export function ExpertDashboard() {
   const verification = getVerificationMeta(profile.verificationStatus);
   const VerificationIcon = verification.icon;
   const membership = sharedBalance && profile.userId === mockExpertProfileDto.user.id
-    ? { grade: mockExpertPlans[mockExpertMembership.grade].grade, remainingAlerts: sharedBalance.remainingCount }
+    ? {
+        grade: mockExpertPlans[mockExpertMembership.grade].grade,
+        remainingAlerts: sharedBalance.remainingCount,
+        usedAlerts: sharedBalance.usedCount,
+      }
     : null;
 
   return (
@@ -132,7 +136,7 @@ export function ExpertDashboard() {
           {membership && <Badge variant="outline">예시 데이터</Badge>}
         </div>
         {membership ? (
-          <dl className="grid grid-cols-1 gap-3 rounded-lg bg-slate-50 px-4 py-3 sm:grid-cols-2">
+          <dl className="grid grid-cols-1 gap-3 rounded-lg bg-slate-50 px-4 py-3 sm:grid-cols-3">
             <div>
               <dt className="text-sm text-slate-600">내 등급</dt>
               <dd className="mt-1 font-semibold text-slate-950">{membership.grade}</dd>
@@ -141,6 +145,12 @@ export function ExpertDashboard() {
               <dt className="text-sm text-slate-600">남은 의뢰 알림 횟수</dt>
               <dd className="mt-1 font-semibold tabular-nums text-blue-700">
                 {membership.remainingAlerts.toLocaleString("ko-KR")}회
+              </dd>
+            </div>
+            <div>
+              <dt className="text-sm text-slate-600">받은 의뢰 알림 횟수</dt>
+              <dd className="mt-1 font-semibold tabular-nums text-slate-950">
+                {membership.usedAlerts.toLocaleString("ko-KR")}회
               </dd>
             </div>
           </dl>

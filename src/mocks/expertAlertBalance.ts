@@ -1,23 +1,34 @@
 import { useSyncExternalStore } from "react";
 import { shouldUseMockApi } from "../api/apiMode";
+import {
+  applyAlertDelivery,
+  parseAlertUsage,
+  type AlertDeliveryOutcome,
+  type AlertUsage,
+} from "../app/utils/alertBalance";
 import { mockExpertMembership } from "./expert";
 
 const storageKey = `jindanmatch.mock.alertBalance.v1.${mockExpertMembership.memberNumber}`;
-const initialBalance = { remainingCount: mockExpertMembership.initialRemainingAlerts };
 
-interface AlertBalance {
-  remainingCount: number;
+interface AlertBalance extends AlertUsage {
   lastAdjustment?: { delta: number; reason: string };
 }
+
+const initialBalance: AlertBalance = {
+  remainingCount: mockExpertMembership.initialRemainingAlerts,
+  usedCount: mockExpertMembership.initialUsedAlerts,
+  deliveredJobPostIds: [],
+};
 
 function readBalance(raw: string | null): AlertBalance {
   if (!raw) return initialBalance;
   try {
     const saved = JSON.parse(raw);
-    if (!Number.isSafeInteger(saved?.remainingCount) || saved.remainingCount < 0) return initialBalance;
+    const usage = parseAlertUsage(saved, initialBalance.usedCount);
+    if (!usage) return initialBalance;
     const adjustment = saved.lastAdjustment;
     return {
-      remainingCount: saved.remainingCount,
+      ...usage,
       lastAdjustment: Number.isSafeInteger(adjustment?.delta) && typeof adjustment.reason === "string"
         ? { delta: adjustment.delta, reason: adjustment.reason }
         : undefined,
@@ -25,6 +36,16 @@ function readBalance(raw: string | null): AlertBalance {
   } catch {
     return initialBalance;
   }
+}
+
+function writeBalance(balance: AlertBalance) {
+  window.localStorage.setItem(storageKey, JSON.stringify(balance));
+  window.dispatchEvent(new Event(storageKey));
+}
+
+/** 읽고 쓰는 사이에 다른 탭이 끼어들지 않도록 같은 잠금 안에서 실행한다. */
+async function withBalanceLock<T>(task: () => T): Promise<T> {
+  return navigator.locks ? navigator.locks.request(storageKey, task) : task();
 }
 
 function getSnapshot() {
@@ -54,19 +75,29 @@ export function useMockExpertAlertBalance() {
   return shouldUseMockApi ? readBalance(raw) : null;
 }
 
+/** 관리자가 잔여 횟수를 직접 조정한다. 사용 횟수와 처리된 의뢰 기록은 그대로 둔다. */
 export async function saveMockExpertAlertBalance(before: number, after: number, reason: string) {
-  function save() {
-    if (readBalance(window.localStorage.getItem(storageKey)).remainingCount !== before) {
-      return false;
-    }
-    const balance: AlertBalance = {
+  return withBalanceLock(() => {
+    const current = readBalance(window.localStorage.getItem(storageKey));
+    if (current.remainingCount !== before) return false;
+
+    writeBalance({
+      ...current,
       remainingCount: after,
       lastAdjustment: { delta: after - before, reason },
-    };
-    window.localStorage.setItem(storageKey, JSON.stringify(balance));
-    window.dispatchEvent(new Event(storageKey));
+    });
     return true;
-  }
+  });
+}
 
-  return navigator.locks ? navigator.locks.request(storageKey, save) : save();
+/** 새 의뢰 알림 1건의 발송 결과를 기록한다. 실제로 차감됐을 때만 저장한다. */
+export async function recordMockAlertDelivery(jobPostId: number, success: boolean): Promise<AlertDeliveryOutcome> {
+  return withBalanceLock(() => {
+    const current = readBalance(window.localStorage.getItem(storageKey));
+    const { usage, outcome } = applyAlertDelivery(current, { jobPostId, success });
+    if (outcome === "deducted") {
+      writeBalance({ ...usage, lastAdjustment: current.lastAdjustment });
+    }
+    return outcome;
+  });
 }

@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
 import { Download } from "lucide-react";
+import { MockAlertDeliveryPanel } from "../../components/admin/MockAlertDeliveryPanel";
 import { mockExpertMembership, mockExpertPlans, mockExpertProfileDto } from "../../../mocks/expert";
 import { saveMockExpertAlertBalance, useMockExpertAlertBalance } from "../../../mocks/expertAlertBalance";
 
@@ -132,6 +133,7 @@ export function AdminNotificationManage() {
       grade: mockExpertMembership.grade,
       company: mockExpertProfileDto.expert_profile.company_name,
       email: mockExpertProfileDto.user.email,
+      usedCount: sharedBalance.usedCount,
       remainingCount: sharedBalance.remainingCount,
       lastAdjustment: sharedBalance.lastAdjustment,
     };
@@ -298,6 +300,8 @@ export function AdminNotificationManage() {
           </div>
         ))}
       </div>
+
+      {sharedBalance && <MockAlertDeliveryPanel deliveredJobPostIds={sharedBalance.deliveredJobPostIds} />}
 
       {/* 테이블 */}
       <fieldset disabled={isSaving} className="min-w-0 border border-gray-300 rounded overflow-hidden">

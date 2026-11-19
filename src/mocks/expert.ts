@@ -16,6 +16,7 @@ export const mockExpertMembership = {
   memberNumber: "EX-2026-0001",
   grade: "business",
   initialRemainingAlerts: 8,
+  initialUsedAlerts: 2,
 } as const;
 
 export const mockExpertProfileDto: ExpertProfileResponseDto = {
