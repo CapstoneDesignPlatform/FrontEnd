@@ -5,7 +5,7 @@ import { Input } from "../../components/ui/input";
 import { Download } from "lucide-react";
 import { MockAlertDeliveryPanel } from "../../components/admin/MockAlertDeliveryPanel";
 import { mockExpertMembership, mockExpertPlans, mockExpertProfileDto } from "../../../mocks/expert";
-import { saveMockExpertAlertBalance, useMockExpertAlertBalance } from "../../../mocks/expertAlertBalance";
+import { saveMockExpertAlertBalance, useMockExpertAlertBalance, type ExpertPlanGrade } from "../../../mocks/expertAlertBalance";
 
 interface NotificationMember {
   id: number;
@@ -14,7 +14,7 @@ interface NotificationMember {
   businessNumber: string;
   phone: string;
   email: string;
-  grade: "special" | "business" | "free";
+  grade: ExpertPlanGrade;
   memberStatus: "active" | "suspended";
   usedCount: number;
   remainingCount: number;
@@ -63,7 +63,7 @@ export function AdminNotificationManage() {
       businessNumber: "123-45-67890",
       phone: "010-1234-5678",
       email: "expert1@example.com",
-      grade: "special",
+      grade: "premium",
       memberStatus: "active",
       usedCount: 7,
       remainingCount: 3,
@@ -76,7 +76,7 @@ export function AdminNotificationManage() {
       businessNumber: "234-56-78901",
       phone: "010-2345-6789",
       email: "expert2@example.com",
-      grade: "business",
+      grade: "special",
       memberStatus: "active",
       usedCount: 15,
       remainingCount: 5,
@@ -89,7 +89,7 @@ export function AdminNotificationManage() {
       businessNumber: "345-67-89012",
       phone: "010-3456-7890",
       email: "expert3@example.com",
-      grade: "free",
+      grade: "business",
       memberStatus: "active",
       usedCount: 5,
       remainingCount: 0,
@@ -102,7 +102,7 @@ export function AdminNotificationManage() {
       businessNumber: "456-78-90123",
       phone: "010-4567-8901",
       email: "expert4@example.com",
-      grade: "business",
+      grade: "special",
       memberStatus: "suspended",
       usedCount: 3,
       remainingCount: 5,
@@ -115,7 +115,7 @@ export function AdminNotificationManage() {
       businessNumber: "567-89-01234",
       phone: "010-5678-9012",
       email: "expert5@example.com",
-      grade: "special",
+      grade: "premium",
       memberStatus: "active",
       usedCount: 10,
       remainingCount: 5,
@@ -222,8 +222,6 @@ export function AdminNotificationManage() {
 
   const handleExport = () => {
     import("xlsx").then((XLSX) => {
-      const gradeLabel = (g: string) =>
-        g === "special" ? "스페셜" : g === "business" ? "비즈니스" : "무료";
       const wb = XLSX.utils.book_new();
       const ws1 = XLSX.utils.aoa_to_sheet([
         [
@@ -246,7 +244,7 @@ export function AdminNotificationManage() {
           m.phone,
           m.businessNumber,
           m.email,
-          gradeLabel(m.grade),
+          mockExpertPlans[m.grade].grade,
           mockExpertPlans[m.grade].alertLimit,
           m.usedCount,
           m.unlimited ? "무제한" : m.remainingCount,
@@ -425,13 +423,9 @@ export function AdminNotificationManage() {
                   </td>
                   <td className="border-b border-r border-gray-200 px-2 py-1">
                     <span
-                      className={`px-1.5 py-0.5 rounded text-xs ${m.grade === "special" ? "bg-yellow-100 text-yellow-700" : m.grade === "business" ? "bg-blue-100 text-blue-700" : "bg-gray-100 text-gray-600"}`}
+                      className={`px-1.5 py-0.5 rounded text-xs ${m.grade === "premium" ? "bg-yellow-100 text-yellow-700" : m.grade === "special" ? "bg-blue-100 text-blue-700" : "bg-gray-100 text-gray-600"}`}
                     >
-                      {m.grade === "special"
-                        ? "스페셜"
-                        : m.grade === "business"
-                          ? "비즈니스"
-                          : "무료"}
+                      {mockExpertPlans[m.grade].grade}
                     </span>
                   </td>
                   <td className="border-b border-r border-gray-200 px-2 py-1 text-center">

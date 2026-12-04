@@ -7,14 +7,18 @@ import {
   type AlertDeliveryOutcome,
   type AlertUsage,
 } from "../app/utils/alertBalance";
+import { addMonths, parseSubscriptionReceipt, type SubscriptionReceipt } from "../app/utils/subscription";
 import { mockExpertMembership, mockExpertPlans } from "./expert";
 
-const storageKey = `jindanmatch.mock.alertBalance.v1.${mockExpertMembership.memberNumber}`;
+// v2: 등급을 비즈니스·스페셜·프리미엄으로 바꾸면서 이전 저장 값(v1)과 섞이지 않게 키를 올렸다.
+const storageKey = `jindanmatch.mock.alertBalance.v2.${mockExpertMembership.memberNumber}`;
 
 export type ExpertPlanGrade = keyof typeof mockExpertPlans;
 
 interface AlertBalance extends AlertUsage {
   grade: ExpertPlanGrade;
+  /** 구독료를 내는 등급일 때만 있다. */
+  subscription?: SubscriptionReceipt;
   lastAdjustment?: { delta: number; reason: string };
 }
 
@@ -44,6 +48,7 @@ function readBalance(raw: string | null): AlertBalance {
       grade,
       // 무제한 여부는 등급에서 정해지므로 저장된 값보다 등급을 따른다.
       unlimited: isUnlimited(grade),
+      subscription: parseSubscriptionReceipt(saved.subscription) ?? undefined,
       lastAdjustment: Number.isSafeInteger(adjustment?.delta) && typeof adjustment.reason === "string"
         ? { delta: adjustment.delta, reason: adjustment.reason }
         : undefined,
@@ -116,25 +121,45 @@ export async function saveMockExpertAlertBalance({ adjustment, suspended }: Admi
   });
 }
 
+export type MockSubscriptionPayment =
+  | { ok: true; receipt: SubscriptionReceipt }
+  | { ok: false; reason: "declined" | "already-subscribed" | "not-payable" };
+
 /**
- * 이용권 결제가 확인된 것으로 처리해 등급을 바꾸고 등급에 정해진 횟수를 지급한다.
- * 실제 결제는 하지 않는다. 결제 연동 후에는 서버가 결제 확인 시점에 처리할 일이다.
+ * 구독료 결제를 흉내 낸다. 실제 결제는 하지 않고, 카드 승인 여부는 화면에서 고른 값을 그대로 쓴다.
+ * 승인되면 등급을 바꾸고 이용 기간을 시작하며 등급에 정해진 알림 횟수를 지급한다.
+ * 백엔드와 같이 비즈니스 등급일 때만 새로 구독할 수 있다. 연동 후에는 모두 서버가 처리할 일이다.
  */
-export async function completeMockPlanPurchase(grade: ExpertPlanGrade) {
+export async function payMockSubscription(grade: ExpertPlanGrade, approved: boolean): Promise<MockSubscriptionPayment> {
   return withBalanceLock(() => {
     const current = readBalance(window.localStorage.getItem(storageKey));
     const plan = mockExpertPlans[grade];
+    if (plan.price <= 0) return { ok: false, reason: "not-payable" };
+    if (current.grade !== "business") return { ok: false, reason: "already-subscribed" };
+    if (!approved) return { ok: false, reason: "declined" };
+
+    const paidAt = Date.now();
+    const random = window.crypto.getRandomValues(new Uint32Array(1))[0];
+    const receipt: SubscriptionReceipt = {
+      orderId: `SUB-${paidAt.toString(36)}-${random.toString(36)}`.toUpperCase(),
+      amount: plan.price,
+      paidAt,
+      periodStart: paidAt,
+      periodEnd: addMonths(paidAt, plan.periodMonths),
+    };
     const granted = typeof plan.alertLimit === "number" ? plan.alertLimit : "unlimited";
 
     writeBalance({
       ...current,
       ...applyPlanPurchase(current, granted),
       grade,
+      subscription: receipt,
       // 무제한이 되면 이전 횟수 조정 내역은 더 이상 잔여 횟수를 설명하지 못하므로 지운다.
       lastAdjustment: granted === "unlimited"
         ? undefined
-        : { delta: granted, reason: `${plan.grade} 이용권 결제` },
+        : { delta: granted, reason: `${plan.grade} 구독 결제` },
     });
+    return { ok: true, receipt };
   });
 }
 

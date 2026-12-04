@@ -235,6 +235,11 @@ const expertProfilePage = guardedPage(
   () => import("./pages/expert/ExpertProfile"),
   ({ ExpertProfile }) => ExpertProfile,
 );
+// 인증 신청 화면의 "결제하러 가기"에서 바로 들어올 수 있도록 인증 완료 여부를 확인하지 않는다.
+const expertSubscriptionPage = page(
+  () => import("./pages/expert/ExpertSubscription"),
+  ({ ExpertSubscription }) => ExpertSubscription,
+);
 
 const adminLoginPage = page(
   () => import("./pages/admin/AdminLogin"),
@@ -390,6 +395,7 @@ export const router = createBrowserRouter([
       { path: "expert/my-bids", lazy: myBidsPage },
       { path: "expert/bids", lazy: myBidsPage },
       { path: "expert/profile", lazy: expertProfilePage },
+      { path: "expert/subscription", lazy: expertSubscriptionPage },
 
       // 관리자 라우트
       { path: "admin/login", lazy: adminLoginPage },
