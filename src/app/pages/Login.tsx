@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { getRoleNextPath } from "../../api/authRequestPolicy";
 import { clearAuthTokens, getStoredAccessToken, persistAuthTokens } from "../../api/authTokens";
 import { userInstance } from "../../api/instance"; 
+import { startKakaoLogin } from "../../api/kakaoAuth";
 import Cookies from "js-cookie";
 
 
@@ -16,14 +17,8 @@ type OutletContext = {
 };
 
 const BASE_URL = window.location.origin; 
+// 카카오는 백엔드와 연동하는 방식(startKakaoLogin)을 쓴다. 네이버와 구글은 아직 이전 방식이다.
 const SOCIAL_CONFIGS = {
-  kakao: {
-    url: `https://kauth.kakao.com/oauth/authorize?client_id=${
-      import.meta.env.VITE_KAKAO_CLIENT_ID
-    }&redirect_uri=${encodeURIComponent(
-      `${BASE_URL}/oauth/callback/kakao`
-    )}&response_type=code`,
-  },
   naver: {
     url: `https://nid.naver.com/oauth2.0/authorize?client_id=${
       import.meta.env.VITE_NAVER_CLIENT_ID
@@ -115,6 +110,14 @@ export function Login() {
     window.location.href = SOCIAL_CONFIGS[provider].url;
   };
 
+  const handleKakaoLogin = async () => {
+    try {
+      await startKakaoLogin(searchParams.get("next"));
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "카카오 로그인을 시작하지 못했습니다.");
+    }
+  };
+
   return (
     <div className="desktop-login container mx-auto px-4 py-12 flex items-center justify-center min-h-[calc(100vh-200px)]">
       <Card className="w-full max-w-md">
@@ -183,7 +186,7 @@ export function Login() {
                 variant="outline"
                 className="w-full cursor-pointer"
                 style={{ backgroundColor: "#FEE500", borderColor: "#FEE500", color: "#000000" }}
-                onClick={() => handleSocialLogin("kakao")}
+                onClick={handleKakaoLogin}
               >
                 <svg className="mr-2 h-5 w-5" viewBox="0 0 24 24" fill="currentColor">
                   <path d="M12 3c5.799 0 10.5 3.664 10.5 8.185 0 4.52-4.701 8.184-10.5 8.184a13.5 13.5 0 0 1-1.727-.11l-4.408 2.883c-.501.265-.678.236-.472-.413l.892-3.678c-2.88-1.46-4.785-3.99-4.785-6.866C1.5 6.665 6.201 3 12 3z" />

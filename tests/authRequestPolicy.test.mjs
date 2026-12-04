@@ -4,6 +4,9 @@ import { isPublicAuthRequest, shouldExpireSession, getRoleNextPath } from '../sr
 test('로그인 실패와 이전 토큰의 401은 새 세션을 삭제하지 않는다', () => {
   assert.equal(isPublicAuthRequest('auth/login'), true);
   assert.equal(isPublicAuthRequest('admin/login'), true);
+  assert.equal(isPublicAuthRequest('auth/kakao/login'), true);
+  assert.equal(isPublicAuthRequest('/auth/kakao/signup'), true);
+  assert.equal(shouldExpireSession('auth/kakao/login', 'Bearer current', 'current'), false);
   assert.equal(isPublicAuthRequest('/admin/experts'), false);
   assert.equal(shouldExpireSession('admin/login', 'Bearer current', 'current'), false);
   assert.equal(shouldExpireSession('/auth/login', 'Bearer current', 'current'), false);

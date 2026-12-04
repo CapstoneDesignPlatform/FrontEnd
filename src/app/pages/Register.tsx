@@ -10,6 +10,7 @@ import { TERMS_DATA, TermType } from "../../data/terms";
 import { toast } from "sonner";
 import { clearAuthTokens } from "../../api/authTokens";
 import { userInstance } from "../../api/instance";
+import { clearKakaoSignupToken, KakaoAuthError, readKakaoSignupToken, signupWithKakao } from "../../api/kakaoAuth";
 
 // ─── 타입 정의 ────────────────────────────────────────────────────────────
 type OutletContext = {
@@ -90,6 +91,9 @@ export function Register() {
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
   const isSocial = searchParams.get("social") === "true";
+  // 카카오 가입은 백엔드가 준 가입 대기 토큰으로 진행한다. 이름, 이메일, 연락처는 화면에서 직접 입력받는다.
+  const isKakao = searchParams.get("social") === "kakao";
+  const [emailError, setEmailError] = useState("");
   const [pendingSocial, setPendingSocial] = useState<PendingSocialUser | null>(null);
   const isRequestSignup = searchParams.get("type") === "client" && searchParams.get("next") === "/client/company-info";
   const [step, setStep] = useState(isRequestSignup ? 2 : 1);
@@ -121,8 +125,60 @@ export function Register() {
     }
   }, [isSocial, navigate]);
 
+  useEffect(() => {
+    if (isKakao && !readKakaoSignupToken()) {
+      // 같은 id를 주어 안내가 겹쳐 뜨지 않게 한다.
+      toast.error("가입 정보가 만료되었습니다. 카카오 로그인부터 다시 진행해 주세요.", { id: "kakao-signup-expired" });
+      navigate("/login", { replace: true });
+    }
+  }, [isKakao, navigate]);
+
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setFormData({ ...formData, [e.target.name]: e.target.value });
+    if (e.target.name === "email") setEmailError("");
+  };
+
+  // ─── 카카오 회원가입: 가입과 동시에 로그인 상태가 된다 ───
+  const handleKakaoSignup = async () => {
+    if (!userType || isLoading) return;
+
+    const phone = formData.phone.replace(/\D/g, "");
+    if (phone.length < 10 || phone.length > 11) {
+      toast.error("연락처는 숫자 10~11자리로 입력해주세요.");
+      return;
+    }
+    if (userType === "expert" && !formData.businessName.trim()) {
+      toast.error("전문가 회원가입은 상호명이 필요합니다.");
+      return;
+    }
+
+    setIsLoading(true);
+    setEmailError("");
+    try {
+      const session = await signupWithKakao({
+        userType: userType === "client" ? "CLIENT" : "EXPERT",
+        name: formData.name.trim(),
+        email: formData.email.trim(),
+        phone,
+        ...(userType === "expert" ? { businessName: formData.businessName.trim() } : {}),
+      });
+      setUser(session);
+      setStep(4);
+    } catch (err) {
+      const status = err instanceof KakaoAuthError ? err.status : 0;
+      const message = err instanceof Error ? err.message : "회원가입에 실패했습니다.";
+      if (status === 401) {
+        // 가입 대기 토큰이 만료됐거나 쓸 수 없다. 카카오 로그인부터 다시 해야 한다.
+        clearKakaoSignupToken();
+        toast.error("가입 정보가 만료되었습니다. 카카오 로그인부터 다시 진행해 주세요.", { id: "kakao-signup-expired" });
+        navigate("/login", { replace: true });
+        return;
+      }
+      if (status === 409 && message.includes("이메일")) setEmailError(message);
+      toast.error(message);
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   // ─── 회원가입 API 연동 ───
@@ -183,7 +239,7 @@ export function Register() {
       <div className="container mx-auto px-4 py-12 flex items-center justify-center min-h-[calc(100vh-200px)]">
         <Card className="w-full max-w-2xl shadow-lg border-blue-100">
           <CardHeader className="text-center">
-            <CardTitle className="text-2xl font-bold">{isSocial ? "소셜 회원가입" : "회원가입"}</CardTitle>
+            <CardTitle className="text-2xl font-bold">{isKakao ? "카카오 회원가입" : isSocial ? "소셜 회원가입" : "회원가입"}</CardTitle>
             <CardDescription>{STEP_LABELS[step]}</CardDescription>
             <div className="flex items-center justify-center gap-2 mt-4">
               {Array.from({ length: totalSteps }, (_, i) => i + 1).map((num) => (
@@ -267,7 +323,7 @@ export function Register() {
 
             {/* 3단계: 정보 입력 */}
             {step === 3 && !isSocial && (
-              <form onSubmit={(e) => { e.preventDefault(); handleSignupSubmit(false); }} className="space-y-4">
+              <form onSubmit={(e) => { e.preventDefault(); if (isKakao) handleKakaoSignup(); else handleSignupSubmit(false); }} className="space-y-4">
 	                <div className="space-y-2">
 	                  <Label htmlFor="name">이름</Label>
 	                  <Input id="name" name="name" placeholder="홍길동" value={formData.name} onChange={handleChange} required />
@@ -287,13 +343,16 @@ export function Register() {
                   )}
 	                <div className="space-y-2">
 	                  <Label htmlFor="email">이메일</Label>
-                  <Input id="email" name="email" type="email" placeholder="example@email.com" value={formData.email} onChange={handleChange} required />
+                  <Input id="email" name="email" type="email" placeholder="example@email.com" value={formData.email} onChange={handleChange} aria-invalid={Boolean(emailError)} required />
+                  {emailError && <p role="alert" className="text-sm text-red-600">{emailError}</p>}
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="phone">연락처</Label>
                   <Input id="phone" name="phone" type="tel" placeholder="01012345678" value={formData.phone} onChange={handleChange} required />
                   
                 </div>
+              {!isKakao && (
+               <>
                <div className="space-y-2">
                 <div className="flex items-baseline gap-2">
                   <Label htmlFor="password">비밀번호</Label>
@@ -327,6 +386,11 @@ export function Register() {
                   </button>
                 </div>
               </div>
+               </>
+              )}
+              {isKakao && (
+                <p className="text-xs text-gray-500">카카오 계정으로 가입하면 비밀번호 없이 카카오 로그인으로 이용합니다.</p>
+              )}
                 <div className="flex gap-3 pt-6">
                   <Button type="button" variant="outline" onClick={() => setStep(2)} className="flex-1">이전</Button>
                   <Button type="submit" className="flex-1" disabled={isLoading}>{isLoading ? "가입 중..." : "가입하기"}</Button>
@@ -340,7 +404,7 @@ export function Register() {
                 <CheckCircle2 className="h-20 w-20 text-primary mx-auto animate-bounce" />
                 <h3 className="text-2xl font-bold">회원가입이 완료되었습니다!</h3>
                 <p className="text-gray-500">이제 다양한 진단매치의 서비스를 이용하실 수 있습니다.</p>
-                <Button onClick={() => navigate("/")} className="w-full" size="lg">시작하기</Button>
+                <Button onClick={() => navigate(isKakao ? (userType === "expert" ? "/expert/dashboard" : "/client/mypage") : "/")} className="w-full" size="lg">시작하기</Button>
               </div>
             )}
           </CardContent>
