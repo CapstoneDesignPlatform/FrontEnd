@@ -1,81 +1,20 @@
-import type { ConfirmFailure } from "../app/utils/phoneVerification";
+import type { AnnouncementDetail } from "../api/clientAnnouncementsModel";
+import type { GuestAnnouncementSummary } from "../api/guestLookupMappers";
 
-/** 의뢰 진행 단계 이름. currentStep은 1부터 시작한다. */
-export const guestRequestSteps = [
-  "필요 정보 등록",
-  "마감",
-  "결재",
-  "진단시작",
-  "협회 경유",
-  "작성 완료 및 발송",
-  "수령",
-] as const;
+/** 인증번호 용도. 카카오톡 문구만 다르다. CREATE: 의뢰 등록용, LOOKUP: 의뢰 조회용. */
+export type PhonePurpose = "CREATE" | "LOOKUP";
 
-export interface GuestBid {
-  id: number;
-  expertName: string;
-  companyName: string;
-  phone: string;
-  email: string;
-  expertIntro: string;
-  proposedAmount: number;
-  confirmedAmount: number;
-  isSelected: boolean;
-}
-
-export interface GuestRequestDetail {
-  id: number;
-  projectCode: string;
-  title: string;
-  registrationDate: string;
-  industry: string;
-  businessType: string;
-  category: string;
-  requiredLicense: string;
-  currentIndustry: string;
-  assetScale: string;
-  /** 진행 단계. 1(필요 정보 등록)부터 7(수령)까지. */
-  currentStep: number;
-  bids: GuestBid[];
-  companyInfo: {
-    companyName: string;
-    businessNumber: string;
-    representative: string;
-    address: string;
-    phoneNumber: string;
-    email: string;
-    establishDate: string;
-    capital: string;
-  };
-}
-
-export type GuestRequestSummary = Pick<
-  GuestRequestDetail,
-  "projectCode" | "title" | "registrationDate" | "currentStep"
-> & { bidCount: number };
-
-export type RequestCodeResult =
-  | {
-      ok: true;
-      expiresInSeconds: number;
-      resendAfterSeconds: number;
-      /** 예시 모드에서만 내려온다. 실제 서비스에서는 카카오톡으로만 전달한다. */
-      previewCode?: string;
-    }
-  | { ok: false; reason: "cooldown"; retryAfterSeconds: number };
-
-export type ConfirmCodeResult =
-  | { ok: true; requests: GuestRequestSummary[] }
-  | { ok: false; reason: ConfirmFailure; remainingAttempts: number };
-
+/**
+ * 비회원 휴대폰 인증과 의뢰 조회. 서버 명세(알림톡·휴대폰 인증 API)와 같은 순서로 부른다.
+ * 실패하면 GuestApiError(HTTP 상태 + 서버 message)를 던진다.
+ */
 export interface GuestLookupApi {
-  /** 휴대폰 번호(숫자 11자리)로 확인번호를 보낸다. */
-  requestCode(phone: string): Promise<RequestCodeResult>;
-  /** 확인번호가 맞으면 조회 세션을 만들고 그 번호로 등록한 의뢰 목록을 돌려준다. */
-  confirmCode(phone: string, code: string): Promise<ConfirmCodeResult>;
-  /** 조회 세션이 유효하면 확인된 휴대폰 번호와 의뢰 목록을, 아니면 null을 돌려준다. */
-  getSession(): Promise<{ phone: string; requests: GuestRequestSummary[] } | null>;
-  /** 조회 세션의 휴대폰 번호로 등록한 의뢰만 돌려준다. 세션이 없거나 남의 의뢰면 null. */
-  getRequest(projectCode: string): Promise<GuestRequestDetail | null>;
-  endSession(): Promise<void>;
+  /** POST /auth/phone/send. 예시 모드에서만 화면에 보여줄 확인번호(previewCode)를 돌려준다. */
+  sendCode(phone: string, purpose: PhonePurpose): Promise<{ previewCode?: string }>;
+  /** POST /auth/phone/verify. phoneToken은 expiresIn초 동안 유효하다. */
+  verifyCode(phone: string, code: string): Promise<{ phoneToken: string; expiresIn: number }>;
+  /** GET /announcements/guest. 인증한 번호로 등록한 의뢰를 최신순으로 돌려준다. */
+  getAnnouncements(phoneToken: string): Promise<GuestAnnouncementSummary[]>;
+  /** GET /announcements/{code}. 다른 번호의 의뢰면 403, 없는 코드면 404. */
+  getAnnouncement(phoneToken: string, code: string): Promise<AnnouncementDetail>;
 }

@@ -5,9 +5,21 @@ import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
 import { Label } from "../components/ui/label";
 import { ArrowRight, ClipboardList, LogIn, Smartphone } from "lucide-react";
-import { guestLookupApi } from "../../api/guestLookup";
-import { guestRequestSteps, type GuestRequestSummary } from "../../types/guestLookup";
-import { CODE_LENGTH, phoneError as validatePhone, type ConfirmFailure } from "../utils/phoneVerification";
+import {
+  clearGuestSession,
+  GuestApiError,
+  guestLookupApi,
+  readGuestSession,
+  saveGuestSession,
+} from "../../api/guestLookup";
+import type { GuestAnnouncementSummary } from "../../api/guestLookupMappers";
+import {
+  CODE_LENGTH,
+  CODE_TTL_SECONDS,
+  RESEND_COOLDOWN_SECONDS,
+  createGuestSession,
+  phoneError as validatePhone,
+} from "../utils/phoneVerification";
 
 type LookupMethod = "phone" | "login" | null;
 
@@ -18,12 +30,9 @@ interface SentCode {
   previewCode?: string;
 }
 
-const confirmFailureMessages: Record<ConfirmFailure, (remainingAttempts: number) => string> = {
-  mismatch: (remainingAttempts) => `확인번호가 일치하지 않습니다. ${remainingAttempts}번 더 시도할 수 있습니다.`,
-  expired: () => "확인번호 유효시간이 지났습니다. 확인번호를 다시 받아 주세요.",
-  locked: () => "확인번호를 여러 번 잘못 입력했습니다. 확인번호를 다시 받아 주세요.",
-  "not-requested": () => "확인번호를 먼저 받아 주세요.",
-};
+/** 서버가 준 안내 문구를 그대로 보여준다. 응답을 받지 못했을 때만 기본 문구를 쓴다. */
+const errorMessage = (error: unknown, fallback: string) =>
+  error instanceof GuestApiError && error.message ? error.message : fallback;
 
 const secondsLeft = (until: number, now: number) => Math.max(0, Math.ceil((until - now) / 1000));
 
@@ -55,25 +64,43 @@ export function CheckRequest() {
   const [now, setNow] = useState(() => Date.now());
   const [isBusy, setIsBusy] = useState(false);
   const [isVerified, setIsVerified] = useState(false);
-  const [requests, setRequests] = useState<GuestRequestSummary[]>([]);
+  const [requests, setRequests] = useState<GuestAnnouncementSummary[]>([]);
+  const [listError, setListError] = useState("");
   const phoneDigits = phoneNumber.replace(/\D/g, "");
   const verificationRequested = sentCode !== null;
   const expiresIn = sentCode ? secondsLeft(sentCode.expiresAt, now) : 0;
   const resendIn = sentCode ? secondsLeft(sentCode.resendAt, now) : 0;
 
-  // 이미 휴대폰 확인을 마친 조회 세션이 있으면 의뢰 목록부터 보여준다.
-  useEffect(() => {
-    let active = true;
-    guestLookupApi?.getSession().then((session) => {
-      if (!active || !session) return;
-      setSelectedMethod("phone");
-      setPhoneNumber(formatPhoneNumber(session.phone));
-      setRequests(session.requests);
+  // 인증은 됐지만 목록을 못 불러온 경우에도 인증을 다시 시키지 않고 목록만 다시 조회할 수 있게 한다.
+  const loadRequests = async (phoneToken: string) => {
+    setListError("");
+    try {
+      setRequests(await guestLookupApi.getAnnouncements(phoneToken));
       setIsVerified(true);
-    });
-    return () => {
-      active = false;
-    };
+    } catch (error) {
+      if (error instanceof GuestApiError && error.status === 401) {
+        // 토큰이 만료됐다. 인증부터 다시 한다.
+        clearGuestSession();
+        setIsVerified(false);
+        setSentCode(null);
+        setPhoneError("인증 시간이 지났습니다. 휴대폰 번호를 다시 확인해 주세요.");
+        return;
+      }
+      setRequests([]);
+      setIsVerified(true);
+      setListError(errorMessage(error, "의뢰 목록을 불러오지 못했습니다. 다시 조회해 주세요."));
+    }
+  };
+
+  // 이미 휴대폰 인증을 마친 토큰이 남아 있으면 의뢰 목록부터 보여준다.
+  useEffect(() => {
+    const session = readGuestSession();
+    if (!session) return;
+    setSelectedMethod("phone");
+    setPhoneNumber(formatPhoneNumber(session.phone));
+    void loadRequests(session.phoneToken);
+    // 처음 들어왔을 때 한 번만 확인한다.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -87,7 +114,8 @@ export function CheckRequest() {
   }, [verificationRequested]);
 
   const resetPhoneLookup = () => {
-    void guestLookupApi?.endSession();
+    clearGuestSession();
+    setListError("");
     setPhoneNumber("");
     setPhoneError("");
     setVerificationCode("");
@@ -103,40 +131,33 @@ export function CheckRequest() {
       setPhoneError(invalidPhone);
       return;
     }
-    if (!guestLookupApi) {
-      setPhoneError("휴대폰 인증과 비회원 의뢰 조회는 준비 중입니다.");
-      return;
-    }
     if (isBusy) return;
 
     const showError = verificationRequested ? setVerificationError : setPhoneError;
     setIsBusy(true);
     try {
-      const result = await guestLookupApi.requestCode(phoneDigits);
+      const result = await guestLookupApi.sendCode(phoneDigits, "LOOKUP");
       const sentAt = Date.now();
       setNow(sentAt);
-      if (!result.ok) {
-        showError(`확인번호는 ${result.retryAfterSeconds}초 후에 다시 받을 수 있습니다.`);
-        return;
-      }
+      // 서버가 남은 시간을 알려주지 않아, 서버 규칙(3분 유효, 1분 뒤 재발송)과 같은 값으로 표시한다.
       setSentCode({
-        expiresAt: sentAt + result.expiresInSeconds * 1000,
-        resendAt: sentAt + result.resendAfterSeconds * 1000,
+        expiresAt: sentAt + CODE_TTL_SECONDS * 1000,
+        resendAt: sentAt + RESEND_COOLDOWN_SECONDS * 1000,
         previewCode: result.previewCode,
       });
       setPhoneError("");
       setVerificationCode("");
       setVerificationError("");
       focusCodeInput();
-    } catch {
-      showError("확인번호를 보내지 못했습니다. 잠시 후 다시 시도해 주세요.");
+    } catch (error) {
+      showError(errorMessage(error, "확인번호를 보내지 못했습니다. 잠시 후 다시 시도해 주세요."));
     } finally {
       setIsBusy(false);
     }
   };
 
   const handleVerification = async () => {
-    if (!guestLookupApi || isBusy) return;
+    if (isBusy) return;
     if (verificationCode.length !== CODE_LENGTH) {
       setVerificationError(`${CODE_LENGTH}자리 확인번호를 입력해 주세요.`);
       return;
@@ -144,19 +165,37 @@ export function CheckRequest() {
 
     setIsBusy(true);
     try {
-      const result = await guestLookupApi.confirmCode(phoneDigits, verificationCode);
-      setVerificationCode("");
-      if (!result.ok) {
-        setVerificationError(confirmFailureMessages[result.reason](result.remainingAttempts));
+      let phoneToken: string;
+      try {
+        const verified = await guestLookupApi.verifyCode(phoneDigits, verificationCode);
+        phoneToken = verified.phoneToken;
+        saveGuestSession(createGuestSession(phoneDigits, verified.phoneToken, verified.expiresIn, Date.now()));
+      } catch (error) {
+        setVerificationCode("");
+        setVerificationError(errorMessage(error, "확인번호를 확인하지 못했습니다. 잠시 후 다시 시도해 주세요."));
         focusCodeInput();
         return;
       }
-      setRequests(result.requests);
       setSentCode(null);
+      setVerificationCode("");
       setVerificationError("");
-      setIsVerified(true);
-    } catch {
-      setVerificationError("확인번호를 확인하지 못했습니다. 잠시 후 다시 시도해 주세요.");
+      await loadRequests(phoneToken);
+    } finally {
+      setIsBusy(false);
+    }
+  };
+
+  const retryRequests = async () => {
+    const session = readGuestSession();
+    if (isBusy) return;
+    if (!session) {
+      setIsVerified(false);
+      setPhoneError("인증 시간이 지났습니다. 휴대폰 번호를 다시 확인해 주세요.");
+      return;
+    }
+    setIsBusy(true);
+    try {
+      await loadRequests(session.phoneToken);
     } finally {
       setIsBusy(false);
     }
@@ -233,37 +272,43 @@ export function CheckRequest() {
                 <CardDescription>{maskPhoneNumber(phoneDigits)} 확인 완료</CardDescription>
               ) : (
                 <CardDescription>
-                  {guestLookupApi
-                    ? "의뢰할 때 사용한 휴대폰 번호를 입력하면 카카오톡으로 확인번호를 보내드립니다."
-                    : "휴대폰 인증과 비회원 의뢰 조회는 준비 중입니다. 회원 의뢰는 로그인 후 확인해 주세요."}
+                  의뢰할 때 사용한 휴대폰 번호를 입력하면 카카오톡으로 확인번호를 보내드립니다.
                 </CardDescription>
               )}
             </CardHeader>
             <CardContent className="space-y-6">
               {isVerified ? (
                 <div className="space-y-6">
-                  {requests.length > 0 ? (
+                  {listError ? (
+                    <div role="alert" className="space-y-3 rounded-lg border border-red-200 bg-red-50 px-5 py-6 text-center">
+                      <p className="text-sm text-red-800">{listError}</p>
+                      <Button type="button" variant="outline" size="sm" disabled={isBusy} onClick={retryRequests}>
+                        다시 조회
+                      </Button>
+                    </div>
+                  ) : requests.length > 0 ? (
                     <ul className="space-y-3">
                       {requests.map((request) => (
-                        <li key={request.projectCode} className="rounded-lg border border-gray-200 bg-white p-4">
+                        <li key={request.code} className="rounded-lg border border-gray-200 bg-white p-4">
                           <div className="flex items-start justify-between gap-3">
                             <div className="min-w-0">
                               <p className="font-medium text-gray-900 break-keep">{request.title}</p>
                               <p className="mt-1 text-xs text-gray-500">
-                                <span className="font-mono">{request.projectCode}</span> · {request.registrationDate} 등록
+                                <span className="font-mono">{request.code}</span>
+                                {request.registeredAt && ` · ${request.registeredAt} 등록`}
                               </p>
                             </div>
                             <span className="shrink-0 rounded-full bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-700">
-                              {guestRequestSteps[request.currentStep - 1] ?? "진행 중"}
+                              {request.statusLabel}
                             </span>
                           </div>
                           <div className="mt-3 flex items-center justify-between gap-3">
-                            <p className="text-sm text-gray-600">전문가 제안 {request.bidCount}건</p>
+                            <p className="text-sm text-gray-600">{request.businessOwnerType}</p>
                             <Button
                               type="button"
                               size="sm"
                               className="bg-blue-600 hover:bg-blue-700"
-                              onClick={() => navigate(`/client/guest-request-view/${request.projectCode}`)}
+                              onClick={() => navigate(`/client/guest-request-view/${encodeURIComponent(request.code)}`)}
                             >
                               진행 상황 보기
                             </Button>
@@ -319,13 +364,9 @@ export function CheckRequest() {
                   </div>
 
                   {!verificationRequested ? (
-                    guestLookupApi ? (
-                      <Button type="submit" disabled={isBusy} className="w-full bg-blue-600 hover:bg-blue-700">
-                        카카오톡으로 확인번호 받기
-                      </Button>
-                    ) : (
-                      <Button type="submit" disabled className="w-full bg-blue-600 hover:bg-blue-700">휴대폰 조회 준비 중</Button>
-                    )
+                    <Button type="submit" disabled={isBusy} className="w-full bg-blue-600 hover:bg-blue-700">
+                      카카오톡으로 확인번호 받기
+                    </Button>
                   ) : (
                     <div className="space-y-4">
                       <div className="space-y-1 text-sm">

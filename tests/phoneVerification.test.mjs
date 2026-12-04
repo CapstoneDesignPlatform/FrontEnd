@@ -4,10 +4,11 @@ import {
   CODE_TTL_SECONDS,
   MAX_ATTEMPTS,
   RESEND_COOLDOWN_SECONDS,
-  SESSION_TTL_SECONDS,
   confirmCode,
+  createGuestSession,
   isSessionValid,
   parseGuestSession,
+  phoneDigits,
   phoneError,
   secondsUntilExpiry,
   secondsUntilResend,
@@ -17,19 +18,21 @@ const phone = "01012345678";
 const issued = { phone, code: "123456", issuedAt: 1_000_000, attempts: 0 };
 const at = (seconds) => issued.issuedAt + seconds * 1000;
 
-test("010으로 시작하는 11자리 숫자만 휴대폰 번호로 받는다", () => {
-  assert.equal(phoneError(phone), "");
-  for (const value of ["", "0101234567", "010123456789", "010-1234-5678", "0101234567a"]) {
-    assert.match(phoneError(value), /11자리/, value);
+test("서버가 받는 휴대폰 번호(010·011·016·017·018·019)만 통과시킨다", () => {
+  for (const value of [phone, "0111234567", "01612345678", "0191234567"]) {
+    assert.equal(phoneError(value), "", value);
   }
-  assert.match(phoneError("01112345678"), /010으로 시작/);
+  for (const value of ["", "010123456", "010123456789", "010-1234-5678", "0101234567a", "02012345678", "01212345678"]) {
+    assert.match(phoneError(value), /올바른 휴대폰 번호/, value);
+  }
+  assert.equal(phoneDigits("010-1234-5678"), phone);
 });
 
 test("확인번호가 맞으면 인증하고 확인번호를 폐기한다", () => {
   assert.deepEqual(confirmCode(issued, phone, "123456", at(10)), { ok: true, issued: null });
 });
 
-test("확인번호가 틀리면 시도 횟수를 늘리고 남은 횟수를 알려준다", () => {
+test("확인번호가 틀리면 시도 횟수를 늘린다", () => {
   const result = confirmCode(issued, phone, "000000", at(10));
 
   assert.equal(result.ok, false);
@@ -71,23 +74,37 @@ test("남은 유효시간과 재발송 대기 시간을 초 단위로 올림해 
   assert.equal(secondsUntilExpiry(issued, at(0.5)), CODE_TTL_SECONDS);
   assert.equal(secondsUntilExpiry(issued, at(CODE_TTL_SECONDS + 5)), 0);
 
+  assert.equal(RESEND_COOLDOWN_SECONDS, 60);
   assert.equal(secondsUntilResend(issued, phone, at(0)), RESEND_COOLDOWN_SECONDS);
   assert.equal(secondsUntilResend(issued, phone, at(RESEND_COOLDOWN_SECONDS)), 0);
   assert.equal(secondsUntilResend(issued, "01099998888", at(0)), 0);
   assert.equal(secondsUntilResend(null, phone, at(0)), 0);
 });
 
-test("조회 세션은 정해진 시간 동안만 유효하다", () => {
-  const session = { phone, verifiedAt: 1_000_000 };
+test("인증 토큰은 서버가 준 유효 시간 동안만 쓰고, 만료 직전에는 쓰지 않는다", () => {
+  const session = createGuestSession(phone, "token", 1800, 1_000_000);
 
-  assert.equal(isSessionValid(session, session.verifiedAt + (SESSION_TTL_SECONDS - 1) * 1000), true);
-  assert.equal(isSessionValid(session, session.verifiedAt + SESSION_TTL_SECONDS * 1000), false);
-  assert.equal(isSessionValid(null, session.verifiedAt), false);
+  assert.deepEqual(session, { phone, phoneToken: "token", expiresAt: 1_000_000 + 1800 * 1000 });
+  assert.equal(isSessionValid(session, 1_000_000), true);
+  assert.equal(isSessionValid(session, session.expiresAt - 6000), true);
+  assert.equal(isSessionValid(session, session.expiresAt - 5000), false);
+  assert.equal(isSessionValid(session, session.expiresAt + 1), false);
+  assert.equal(isSessionValid(null, 1_000_000), false);
 });
 
 test("형식이 맞지 않는 저장 값은 조회 세션으로 쓰지 않는다", () => {
-  assert.deepEqual(parseGuestSession({ phone, verifiedAt: 5, extra: true }), { phone, verifiedAt: 5 });
-  for (const saved of [null, "x", {}, { phone }, { phone: "010", verifiedAt: 5 }, { phone, verifiedAt: "5" }]) {
+  const session = { phone, phoneToken: "token", expiresAt: 5 };
+
+  assert.deepEqual(parseGuestSession({ ...session, extra: true }), session);
+  for (const saved of [
+    null,
+    "x",
+    {},
+    { phone, phoneToken: "token" },
+    { ...session, phone: "010" },
+    { ...session, phoneToken: "" },
+    { ...session, expiresAt: "5" },
+  ]) {
     assert.equal(parseGuestSession(saved), null, JSON.stringify(saved));
   }
 });

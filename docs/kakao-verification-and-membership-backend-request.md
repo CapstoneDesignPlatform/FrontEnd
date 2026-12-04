@@ -11,94 +11,23 @@
 - `VITE_API_MODE=mock`에서만 동작합니다. 실제 서버 모드에서는 "준비 중" 안내만 나옵니다.
 - 서버가 할 일(확인번호 발급·검증, 차감, 결제 확인 후 지급)을 브라우저 안에서 흉내 내고 있습니다. 연동 후에는 이 로직을 모두 서버가 맡고, 프런트는 결과를 조회해 보여주기만 합니다.
 - 연결 지점
-  - 비회원 인증·조회: `src/api/guestLookup.ts` (인터페이스는 `src/types/guestLookup.ts`의 `GuestLookupApi`)
   - 이용권: `src/mocks/expertAlertBalance.ts`를 서버 조회로 교체
 
 ---
 
 ## 1. 비회원 휴대폰 인증과 의뢰 조회
 
-### 1-1. 확인번호 발송
+**이 항목은 해결됐습니다.** 백엔드 `feat/kakaoAlimTalk`(PR #78)에 휴대폰 인증 API와 `X-Phone-Token` 기반 비회원 의뢰 API가 들어갔고, 프런트는 그 명세(알림톡 · 휴대폰 인증 API)에 맞춰 연결했습니다. 처음 이 문서에 적었던 프런트 제안 형식은 쓰지 않습니다.
 
-```http
-POST /api/guest/verifications
-```
+- 프런트가 쓰는 API: `POST /auth/phone/send`, `POST /auth/phone/verify`, `GET /announcements/guest`, `GET /announcements/{code}`
+- 연결 지점: `src/api/guestLookup.ts`
+- 아직 프런트에 붙이지 않은 것: 비회원 의뢰 등록(`POST /announcements/guest`), 기업정보 수정, 마감, 전문가 선정·선정 취소
 
-```json
-{ "phone": "01012345678" }
-```
+남은 확인 사항
 
-성공 응답
-
-```json
-{ "expires_in_seconds": 180, "resend_after_seconds": 30 }
-```
-
-- 확인번호는 카카오톡(알림톡)으로만 전달하고 응답에는 넣지 않습니다.
-- 재발송 대기 시간 안에 다시 요청하면 `429`와 함께 `retry_after_seconds`를 내려주세요. 프런트는 이 값으로 "N초 후에 다시 받을 수 있습니다"를 보여줍니다.
-
-### 1-2. 확인번호 확인
-
-```http
-POST /api/guest/verifications/confirm
-```
-
-```json
-{ "phone": "01012345678", "code": "123456" }
-```
-
-성공 응답
-
-```json
-{ "guest_token": "...", "expires_in_seconds": 1800 }
-```
-
-실패 응답에는 아래 사유 중 하나가 필요합니다.
-
-| reason | 뜻 | 프런트 안내 |
-| --- | --- | --- |
-| `MISMATCH` | 번호가 틀림. `remaining_attempts` 포함 | "N번 더 시도할 수 있습니다" |
-| `EXPIRED` | 유효시간이 지남 | 다시 받기 안내 |
-| `LOCKED` | 시도 횟수를 다 씀 | 다시 받기 안내 |
-| `NOT_REQUESTED` | 이 번호로 발송한 확인번호가 없음 | 먼저 받기 안내 |
-
-프런트가 가정한 규칙은 아래와 같습니다. 서버 값이 다르면 응답의 초 단위 값과 사유만 맞으면 됩니다.
-
-| 항목 | 가정 |
-| --- | --- |
-| 확인번호 | 숫자 6자리, 한 번 맞으면 폐기 |
-| 유효시간 | 3분 |
-| 재발송 대기 | 30초 |
-| 최대 시도 | 5회, 넘으면 새로 받아야 함 |
-| 조회 세션 | 확인 후 30분 |
-
-### 1-3. 비회원 의뢰 목록과 상세
-
-```http
-GET /api/guest/announcements
-GET /api/guest/announcements/{projectCode}
-Authorization: Bearer {guest_token}
-```
-
-- 토큰의 휴대폰 번호로 등록한 의뢰만 내려주세요. 다른 번호의 의뢰 코드를 요청하면 `404`가 좋습니다(존재 여부를 알려주지 않기 위해).
-- 목록 항목: `project_code`, `title`, `registration_date`, `current_step`(1~7), `bid_count`
-- 상세: 의뢰 정보, 진행 단계, 전문가 제안 목록(제시 금액, 선택 여부), 등록한 기업 정보. 프런트가 쓰는 전체 필드는 `GuestRequestDetail` 타입에 있습니다.
-
-### 1-4. 비회원 의뢰 등록 시 인증
-
-지금 프런트는 비회원의 의뢰 등록을 막아 두었습니다(`/announcements/guest`, `/client-info/guest` 호출 전에 차단). 이 두 API가 `guest_token`을 받도록 정해지면 의뢰 등록 화면에 같은 인증 단계를 붙이겠습니다.
-
-### 1-5. 진행 상황 알림
-
-발송은 서버에서 일어나므로 프런트가 호출할 API는 없습니다. 요구사항에 있는 발송 시점만 정리합니다.
-
-| 시점 | 받는 사람 |
-| --- | --- |
-| 의뢰 등록 완료 | 의뢰인 |
-| 전문가 제안 도착 | 의뢰인 |
-| 의뢰 마감 임박, 마감 | 의뢰인 |
-| 결제 완료 | 의뢰인 |
-| 새 의뢰 발생 | 조건에 맞는 전문가 (2번 이용권 차감과 연결) |
+1. 테스트 서버에 휴대폰 인증 API가 아직 배포되지 않아(404) 실제 서버로 시험하지 못했습니다.
+2. `GET /announcements/guest` 목록에는 진행 단계와 입찰 수가 없습니다. 목록에서 보여주려면 항목 추가가 필요합니다.
+3. `GET /announcements/{code}`의 업종·목적이 코드값인지 한글 이름인지 확인이 필요합니다. 프런트는 받은 값을 그대로 보여줍니다.
 
 ---
 
