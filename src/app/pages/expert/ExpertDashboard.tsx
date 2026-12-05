@@ -1,11 +1,12 @@
 import { Fragment, useCallback, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import type { LucideIcon } from "lucide-react";
 import {
   CircleAlert,
   ClipboardList,
   Clock,
   ChevronDown,
+  CreditCard,
   Mail,
   Phone,
   Search,
@@ -26,7 +27,10 @@ import {
 } from "../../components/ui/card";
 import { AsyncStateCard } from "../../components/common/AsyncStateCard";
 import { getExpertProfile, getMyBids } from "../../../api/expert";
+import { mockExpertPlans, mockExpertProfileDto } from "../../../mocks/expert";
+import { useMockExpertAlertBalance } from "../../../mocks/expertAlertBalance";
 import type { ExpertProfileFormVM, MyBidItemVM } from "../../../types/expert";
+import { formatDate } from "../../utils/subscription";
 import { useAsyncData } from "../../hooks/useAsyncData";
 import { cn } from "../../components/ui/utils";
 
@@ -37,6 +41,8 @@ type ExpertDashboardData = {
 };
 
 export function ExpertDashboard() {
+  const sharedBalance = useMockExpertAlertBalance();
+  const { search } = useLocation();
   const [expandedContactBidId, setExpandedContactBidId] = useState<
     number | null
   >(null);
@@ -95,6 +101,17 @@ export function ExpertDashboard() {
 
   const verification = getVerificationMeta(profile.verificationStatus);
   const VerificationIcon = verification.icon;
+  const membership = sharedBalance && profile.userId === mockExpertProfileDto.user.id
+    ? {
+        grade: mockExpertPlans[sharedBalance.grade].grade,
+        unlimited: sharedBalance.unlimited,
+        remainingAlerts: sharedBalance.remainingCount,
+        usedAlerts: sharedBalance.usedCount,
+        suspended: sharedBalance.suspended,
+        // 구독료를 내는 등급일 때만 이용 기간이 있다.
+        subscription: sharedBalance.grade !== "business" ? sharedBalance.subscription : undefined,
+      }
+    : null;
 
   return (
     <div className="space-y-6">
@@ -119,8 +136,49 @@ export function ExpertDashboard() {
         </div>
       </div>
 
+      <Card className="gap-3 border-slate-200 p-4 shadow-sm">
+        <div className="flex items-center gap-2">
+          <h2 className="text-base font-semibold text-slate-950">내 이용권</h2>
+          {membership && <Badge variant="outline">예시 데이터</Badge>}
+        </div>
+        {membership ? (
+          <dl className="grid grid-cols-1 gap-3 rounded-lg bg-slate-50 px-4 py-3 sm:grid-cols-3">
+            <div>
+              <dt className="text-sm text-slate-600">내 등급</dt>
+              <dd className="mt-1 font-semibold text-slate-950">{membership.grade}</dd>
+            </div>
+            <div>
+              <dt className="text-sm text-slate-600">남은 의뢰 알림 횟수</dt>
+              <dd className="mt-1 font-semibold tabular-nums text-blue-700">
+                {membership.unlimited ? "무제한" : `${membership.remainingAlerts.toLocaleString("ko-KR")}회`}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-sm text-slate-600">받은 의뢰 알림 횟수</dt>
+              <dd className="mt-1 font-semibold tabular-nums text-slate-950">
+                {membership.usedAlerts.toLocaleString("ko-KR")}회
+              </dd>
+            </div>
+          </dl>
+        ) : (
+          <p className="text-sm text-slate-600">이용권 조회를 준비 중입니다.</p>
+        )}
+        {membership?.suspended && (
+          <p role="status" className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+            알림 서비스가 정지된 상태입니다. 정지 중에는 새 의뢰 알림을 받지 않으며 횟수도 차감되지 않습니다.
+          </p>
+        )}
+        {membership && (
+          <p className="text-sm text-slate-700">
+            {membership.subscription
+              ? `이용 기간 ${formatDate(membership.subscription.periodStart)} ~ ${formatDate(membership.subscription.periodEnd)} · 다음 결제 예정일 ${formatDate(membership.subscription.periodEnd)}`
+              : "스페셜·프리미엄 등급은 아래 구독 결제에서 구독료를 결제하면 이용할 수 있습니다."}
+          </p>
+        )}
+      </Card>
+
       <Card className="border-slate-200 shadow-sm">
-        <CardContent className="grid gap-3 p-4 md:grid-cols-3">
+        <CardContent className="grid gap-3 p-4 md:grid-cols-2 lg:grid-cols-4">
           <DashboardAction
             description="조건에 맞는 새 의뢰를 확인합니다."
             href="/expert/jobs"
@@ -138,6 +196,13 @@ export function ExpertDashboard() {
             href="/expert/profile"
             icon={UserRound}
             label="프로필 상세"
+          />
+          <DashboardAction
+            description="회원등급 구독료를 결제합니다."
+            // 예시 모드의 인증 상태(?status=)가 결제 페이지에서도 유지되도록 주소의 검색어를 이어 붙인다.
+            href={`/expert/subscription${search}`}
+            icon={CreditCard}
+            label="구독 결제"
           />
         </CardContent>
       </Card>

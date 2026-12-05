@@ -6,6 +6,23 @@ import type {
   MyBidsResponseDto,
 } from "../types/expert";
 
+/**
+ * 회원등급. 등급 이름과 "구독료는 스페셜·프리미엄만 낸다"는 점은 백엔드(MembershipGradeEnum, subscription_plans)와 같다.
+ * 구독료, 결제 주기, 알림 횟수는 정해진 값이 없어 넣어 둔 예시다.
+ */
+export const mockExpertPlans = {
+  business: { grade: "비즈니스", alertLimit: 3, price: 0, periodMonths: 0 },
+  special: { grade: "스페셜", alertLimit: 10, price: 220000, periodMonths: 1 },
+  premium: { grade: "프리미엄", alertLimit: "무제한", price: 330000, periodMonths: 1 },
+} as const;
+
+export const mockExpertMembership = {
+  memberNumber: "EX-2026-0001",
+  grade: "business",
+  initialRemainingAlerts: 3,
+  initialUsedAlerts: 0,
+} as const;
+
 export const mockExpertProfileDto: ExpertProfileResponseDto = {
   user: {
     id: 101,

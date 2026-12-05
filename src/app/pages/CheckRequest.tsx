@@ -1,12 +1,42 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../components/ui/card";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
 import { Label } from "../components/ui/label";
 import { ArrowRight, ClipboardList, LogIn, Smartphone } from "lucide-react";
+import {
+  clearGuestSession,
+  GuestApiError,
+  guestLookupApi,
+  readGuestSession,
+  saveGuestSession,
+} from "../../api/guestLookup";
+import type { GuestAnnouncementSummary } from "../../api/guestLookupMappers";
+import {
+  CODE_LENGTH,
+  CODE_TTL_SECONDS,
+  RESEND_COOLDOWN_SECONDS,
+  createGuestSession,
+  phoneError as validatePhone,
+} from "../utils/phoneVerification";
 
 type LookupMethod = "phone" | "login" | null;
+
+interface SentCode {
+  expiresAt: number;
+  resendAt: number;
+  /** 예시 모드에서만 화면에 보여주는 확인번호. */
+  previewCode?: string;
+}
+
+/** 서버가 준 안내 문구를 그대로 보여준다. 응답을 받지 못했을 때만 기본 문구를 쓴다. */
+const errorMessage = (error: unknown, fallback: string) =>
+  error instanceof GuestApiError && error.message ? error.message : fallback;
+
+const secondsLeft = (until: number, now: number) => Math.max(0, Math.ceil((until - now) / 1000));
+
+const formatCountdown = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 
 const formatPhoneNumber = (value: string) => {
   const digits = value.replace(/\D/g, "").slice(0, 11);
@@ -23,50 +53,152 @@ const maskPhoneNumber = (value: string) => {
 
 export function CheckRequest() {
   const navigate = useNavigate();
-  const verificationInputRef = useRef<HTMLInputElement>(null);
-  const sessionVerifiedPhone = "";
-  const latestGuestProjectId = null;
-  const [selectedMethod, setSelectedMethod] = useState<LookupMethod>(sessionVerifiedPhone ? "phone" : null);
-  const [phoneNumber, setPhoneNumber] = useState(() => formatPhoneNumber(sessionVerifiedPhone));
+  // 공용 Input이 ref를 전달하지 않아 id로 찾아 포커스를 옮긴다.
+  const focusCodeInput = () => document.getElementById("lookup-verification-code")?.focus();
+  const [selectedMethod, setSelectedMethod] = useState<LookupMethod>(null);
+  const [phoneNumber, setPhoneNumber] = useState("");
   const [phoneError, setPhoneError] = useState("");
   const [verificationCode, setVerificationCode] = useState("");
   const [verificationError, setVerificationError] = useState("");
-  const [verificationRequested, setVerificationRequested] = useState(false);
-  const [isVerified, setIsVerified] = useState(Boolean(sessionVerifiedPhone));
+  const [sentCode, setSentCode] = useState<SentCode | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+  const [isBusy, setIsBusy] = useState(false);
+  const [isVerified, setIsVerified] = useState(false);
+  const [requests, setRequests] = useState<GuestAnnouncementSummary[]>([]);
+  const [listError, setListError] = useState("");
   const phoneDigits = phoneNumber.replace(/\D/g, "");
+  const verificationRequested = sentCode !== null;
+  const expiresIn = sentCode ? secondsLeft(sentCode.expiresAt, now) : 0;
+  const resendIn = sentCode ? secondsLeft(sentCode.resendAt, now) : 0;
+
+  // 인증은 됐지만 목록을 못 불러온 경우에도 인증을 다시 시키지 않고 목록만 다시 조회할 수 있게 한다.
+  const loadRequests = async (phoneToken: string) => {
+    setListError("");
+    try {
+      setRequests(await guestLookupApi.getAnnouncements(phoneToken));
+      setIsVerified(true);
+    } catch (error) {
+      if (error instanceof GuestApiError && error.status === 401) {
+        // 토큰이 만료됐다. 인증부터 다시 한다.
+        clearGuestSession();
+        setIsVerified(false);
+        setSentCode(null);
+        setPhoneError("인증 시간이 지났습니다. 휴대폰 번호를 다시 확인해 주세요.");
+        return;
+      }
+      setRequests([]);
+      setIsVerified(true);
+      setListError(errorMessage(error, "의뢰 목록을 불러오지 못했습니다. 다시 조회해 주세요."));
+    }
+  };
+
+  // 이미 휴대폰 인증을 마친 토큰이 남아 있으면 의뢰 목록부터 보여준다.
+  useEffect(() => {
+    const session = readGuestSession();
+    if (!session) return;
+    setSelectedMethod("phone");
+    setPhoneNumber(formatPhoneNumber(session.phone));
+    void loadRequests(session.phoneToken);
+    // 처음 들어왔을 때 한 번만 확인한다.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
-    if (verificationRequested) verificationInputRef.current?.focus();
+    if (verificationRequested) focusCodeInput();
+  }, [verificationRequested]);
+
+  useEffect(() => {
+    if (!verificationRequested) return;
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
   }, [verificationRequested]);
 
   const resetPhoneLookup = () => {
+    clearGuestSession();
+    setListError("");
     setPhoneNumber("");
     setPhoneError("");
     setVerificationCode("");
     setVerificationError("");
-    setVerificationRequested(false);
+    setSentCode(null);
     setIsVerified(false);
+    setRequests([]);
   };
 
-  const handleVerificationRequest = () => {
-    if (phoneDigits.length !== 11) {
-      setPhoneError("휴대폰 번호 11자리를 정확히 입력해 주세요.");
-      setVerificationRequested(false);
-      setIsVerified(false);
+  const handleVerificationRequest = async () => {
+    const invalidPhone = validatePhone(phoneDigits);
+    if (invalidPhone) {
+      setPhoneError(invalidPhone);
       return;
     }
-    if (!phoneDigits.startsWith("010")) {
-      setPhoneError("010으로 시작하는 휴대폰 번호를 입력해 주세요.");
-      setVerificationRequested(false);
-      setIsVerified(false);
-      return;
-    }
+    if (isBusy) return;
 
-    setPhoneError("휴대폰 인증과 비회원 의뢰 조회는 준비 중입니다.");
+    const showError = verificationRequested ? setVerificationError : setPhoneError;
+    setIsBusy(true);
+    try {
+      const result = await guestLookupApi.sendCode(phoneDigits, "LOOKUP");
+      const sentAt = Date.now();
+      setNow(sentAt);
+      // 서버가 남은 시간을 알려주지 않아, 서버 규칙(3분 유효, 1분 뒤 재발송)과 같은 값으로 표시한다.
+      setSentCode({
+        expiresAt: sentAt + CODE_TTL_SECONDS * 1000,
+        resendAt: sentAt + RESEND_COOLDOWN_SECONDS * 1000,
+        previewCode: result.previewCode,
+      });
+      setPhoneError("");
+      setVerificationCode("");
+      setVerificationError("");
+      focusCodeInput();
+    } catch (error) {
+      showError(errorMessage(error, "확인번호를 보내지 못했습니다. 잠시 후 다시 시도해 주세요."));
+    } finally {
+      setIsBusy(false);
+    }
   };
 
-  const handleVerification = () => {
-    setVerificationError("휴대폰 인증과 비회원 의뢰 조회는 아직 지원되지 않습니다.");
+  const handleVerification = async () => {
+    if (isBusy) return;
+    if (verificationCode.length !== CODE_LENGTH) {
+      setVerificationError(`${CODE_LENGTH}자리 확인번호를 입력해 주세요.`);
+      return;
+    }
+
+    setIsBusy(true);
+    try {
+      let phoneToken: string;
+      try {
+        const verified = await guestLookupApi.verifyCode(phoneDigits, verificationCode);
+        phoneToken = verified.phoneToken;
+        saveGuestSession(createGuestSession(phoneDigits, verified.phoneToken, verified.expiresIn, Date.now()));
+      } catch (error) {
+        setVerificationCode("");
+        setVerificationError(errorMessage(error, "확인번호를 확인하지 못했습니다. 잠시 후 다시 시도해 주세요."));
+        focusCodeInput();
+        return;
+      }
+      setSentCode(null);
+      setVerificationCode("");
+      setVerificationError("");
+      await loadRequests(phoneToken);
+    } finally {
+      setIsBusy(false);
+    }
+  };
+
+  const retryRequests = async () => {
+    const session = readGuestSession();
+    if (isBusy) return;
+    if (!session) {
+      setIsVerified(false);
+      setPhoneError("인증 시간이 지났습니다. 휴대폰 번호를 다시 확인해 주세요.");
+      return;
+    }
+    setIsBusy(true);
+    try {
+      await loadRequests(session.phoneToken);
+    } finally {
+      setIsBusy(false);
+    }
   };
 
   return (
@@ -136,23 +268,61 @@ export function CheckRequest() {
           <Card className="max-w-lg mx-auto">
             <CardHeader>
               <CardTitle>{isVerified ? "비회원 의뢰 목록" : "휴대폰 번호 확인"}</CardTitle>
-              {!isVerified && <CardDescription>휴대폰 인증과 비회원 의뢰 조회는 준비 중입니다. 회원 의뢰는 로그인 후 확인해 주세요.</CardDescription>}
+              {isVerified ? (
+                <CardDescription>{maskPhoneNumber(phoneDigits)} 확인 완료</CardDescription>
+              ) : (
+                <CardDescription>
+                  의뢰할 때 사용한 휴대폰 번호를 입력하면 카카오톡으로 확인번호를 보내드립니다.
+                </CardDescription>
+              )}
             </CardHeader>
             <CardContent className="space-y-6">
               {isVerified ? (
                 <div className="space-y-6">
-                  <div className="rounded-lg border border-gray-200 bg-gray-50 px-5 py-8 text-center">
-                    <ClipboardList className="mx-auto mb-3 h-9 w-9 text-gray-400" />
-                    {latestGuestProjectId ? (
-                      <>
-                        <p className="font-medium text-gray-800">최근 등록한 비회원 의뢰</p>
-                        <p className="mt-1 text-sm text-gray-500">전문가 제안 대기 중 · 진행 상황 확인 가능</p>
-                      </>
-                    ) : (
-                      <p className="font-medium text-gray-800">등록된 비회원 의뢰가 없습니다.</p>
-                    )}
-                    <p className="mt-2 text-sm text-gray-500">{maskPhoneNumber(phoneDigits)} 확인 완료</p>
-                  </div>
+                  {listError ? (
+                    <div role="alert" className="space-y-3 rounded-lg border border-red-200 bg-red-50 px-5 py-6 text-center">
+                      <p className="text-sm text-red-800">{listError}</p>
+                      <Button type="button" variant="outline" size="sm" disabled={isBusy} onClick={retryRequests}>
+                        다시 조회
+                      </Button>
+                    </div>
+                  ) : requests.length > 0 ? (
+                    <ul className="space-y-3">
+                      {requests.map((request) => (
+                        <li key={request.code} className="rounded-lg border border-gray-200 bg-white p-4">
+                          <div className="flex items-start justify-between gap-3">
+                            <div className="min-w-0">
+                              <p className="font-medium text-gray-900 break-keep">{request.title}</p>
+                              <p className="mt-1 text-xs text-gray-500">
+                                <span className="font-mono">{request.code}</span>
+                                {request.registeredAt && ` · ${request.registeredAt} 등록`}
+                              </p>
+                            </div>
+                            <span className="shrink-0 rounded-full bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-700">
+                              {request.statusLabel}
+                            </span>
+                          </div>
+                          <div className="mt-3 flex items-center justify-between gap-3">
+                            <p className="text-sm text-gray-600">{request.businessOwnerType}</p>
+                            <Button
+                              type="button"
+                              size="sm"
+                              className="bg-blue-600 hover:bg-blue-700"
+                              onClick={() => navigate(`/client/guest-request-view/${encodeURIComponent(request.code)}`)}
+                            >
+                              진행 상황 보기
+                            </Button>
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <div className="rounded-lg border border-gray-200 bg-gray-50 px-5 py-8 text-center">
+                      <ClipboardList className="mx-auto mb-3 h-9 w-9 text-gray-400" />
+                      <p className="font-medium text-gray-800">이 번호로 등록된 비회원 의뢰가 없습니다.</p>
+                      <p className="mt-2 text-sm text-gray-500">의뢰할 때 사용한 휴대폰 번호가 맞는지 확인해 주세요.</p>
+                    </div>
+                  )}
                   <Button
                     type="button"
                     variant="outline"
@@ -162,7 +332,7 @@ export function CheckRequest() {
                       setSelectedMethod(null);
                     }}
                   >
-                    이전
+                    다른 번호로 조회
                   </Button>
                 </div>
               ) : (
@@ -187,23 +357,35 @@ export function CheckRequest() {
                       onChange={(event) => {
                         setPhoneNumber(formatPhoneNumber(event.target.value));
                         setPhoneError("");
-                        setVerificationRequested(false);
-                        setIsVerified(false);
                       }}
                       autoFocus
                     />
-                    {phoneError && <p className="text-sm text-red-600">{phoneError}</p>}
+                    {phoneError && <p role="alert" className="text-sm text-red-600">{phoneError}</p>}
                   </div>
 
                   {!verificationRequested ? (
-                    <Button type="submit" disabled className="w-full bg-blue-600 hover:bg-blue-700">휴대폰 조회 준비 중</Button>
+                    <Button type="submit" disabled={isBusy} className="w-full bg-blue-600 hover:bg-blue-700">
+                      카카오톡으로 확인번호 받기
+                    </Button>
                   ) : (
                     <div className="space-y-4">
-                      <p className="text-sm text-blue-600">카카오톡으로 새 확인번호를 보내드렸습니다.</p>
+                      <div className="space-y-1 text-sm">
+                        <p className="text-blue-600">카카오톡으로 새 확인번호를 보내드렸습니다.</p>
+                        <p className={expiresIn > 0 ? "text-gray-600" : "text-red-600"}>
+                          {expiresIn > 0
+                            ? <>남은 시간 <span className="font-medium tabular-nums">{formatCountdown(expiresIn)}</span></>
+                            : "확인번호 유효시간이 지났습니다. 확인번호를 다시 받아 주세요."}
+                        </p>
+                      </div>
+                      {sentCode?.previewCode && (
+                        <p className="rounded-lg border border-dashed border-gray-300 bg-gray-50 px-3 py-2 text-sm text-gray-700">
+                          예시 모드 확인번호 <span className="font-mono font-semibold tracking-widest">{sentCode.previewCode}</span>
+                          <span className="mt-0.5 block text-xs text-gray-500">실제 서비스에서는 카카오톡으로만 전달됩니다.</span>
+                        </p>
+                      )}
                       <div className="space-y-2">
                         <Label htmlFor="lookup-verification-code">확인번호</Label>
                         <Input
-                          ref={verificationInputRef}
                           id="lookup-verification-code"
                           type="text"
                           inputMode="numeric"
@@ -218,11 +400,17 @@ export function CheckRequest() {
                             setVerificationError("");
                           }}
                         />
-                        {verificationError && <p className="text-sm text-red-600">{verificationError}</p>}
+                        {verificationError && <p role="alert" className="text-sm text-red-600">{verificationError}</p>}
                       </div>
-                      <Button type="submit" className="w-full bg-blue-600 hover:bg-blue-700">확인하고 의뢰 조회하기</Button>
-                      <Button type="button" variant="outline" className="w-full" onClick={handleVerificationRequest}>
-                        카카오톡으로 확인번호 다시 받기
+                      <Button type="submit" disabled={isBusy} className="w-full bg-blue-600 hover:bg-blue-700">확인하고 의뢰 조회하기</Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="w-full"
+                        disabled={isBusy || resendIn > 0}
+                        onClick={handleVerificationRequest}
+                      >
+                        카카오톡으로 확인번호 다시 받기{resendIn > 0 && ` (${resendIn}초 후)`}
                       </Button>
                     </div>
                   )}

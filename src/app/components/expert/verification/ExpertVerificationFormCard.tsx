@@ -1,5 +1,6 @@
 import type { FormEvent } from "react";
-import { FileText, Plus } from "lucide-react";
+import { Link } from "react-router-dom";
+import { CreditCard, FileText, Plus } from "lucide-react";
 
 import type { ExpertVerificationStatus } from "../../../../types/expertVerification";
 import { Button } from "../../ui/button";
@@ -352,18 +353,31 @@ interface FormActionsProps {
 
 function FormActions({ isSubmitting, onSkip, isResubmission }: FormActionsProps) {
   return (
-    <div className="flex flex-col gap-3 pt-2 sm:flex-row">
-      <Button type="submit" className="flex-1" disabled={isSubmitting}>
-        {isSubmitting ? "서류 저장 및 신청 중..." : isResubmission ? "수정 후 재신청하기" : "인증 신청하기"}
-      </Button>
+    <div className="space-y-3 pt-2">
+      <div className="flex flex-col gap-3 sm:flex-row">
+        <Button type="submit" className="flex-1" disabled={isSubmitting}>
+          {isSubmitting ? "서류 저장 및 신청 중..." : isResubmission ? "수정 후 재신청하기" : "인증 신청하기"}
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          className="flex-1"
+          disabled={isSubmitting}
+          onClick={onSkip}
+        >
+          나중에 하기
+        </Button>
+      </div>
+      {/* 임시 진입로: 마이페이지에 들어가기 전인 전문가도 구독 결제 페이지로 갈 수 있게 한다. */}
       <Button
-        type="button"
+        asChild
         variant="outline"
-        className="flex-1"
-        disabled={isSubmitting}
-        onClick={onSkip}
+        className={cn("w-full", isSubmitting && "pointer-events-none opacity-50")}
       >
-        나중에 하기
+        <Link to="/expert/subscription" aria-disabled={isSubmitting} tabIndex={isSubmitting ? -1 : undefined}>
+          <CreditCard className="h-4 w-4" />
+          결제하러 가기
+        </Link>
       </Button>
     </div>
   );
