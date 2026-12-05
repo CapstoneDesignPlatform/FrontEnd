@@ -86,14 +86,14 @@ export function ExpertSignup() {
       onSuccess: ({ loginRequired, profile }) => {
         if (loginRequired) {
           setUser(null);
-          toast.success("회원가입이 완료되었습니다. 로그인 후 인증 신청을 진행해주세요.");
-          navigate("/login?next=/expert/verification/apply");
+          toast.info("가입은 완료됐어요. 자동 로그인에 실패해 직접 로그인하면 전문가 인증을 이어갈 수 있어요.");
+          navigate("/login?next=/expert/verification/apply", { replace: true });
           return;
         }
 
         setUser({ type: "expert", name: profile.name });
         toast.success("회원가입이 완료되었습니다!");
-        navigate("/expert/verification/apply");
+        navigate("/expert/verification/apply", { replace: true });
       },
     },
   );

@@ -1,11 +1,15 @@
+import type { ReactNode } from "react";
 import { progressSteps } from '../../../api/clientAnnouncementsModel';
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
 import { RequestProgressStepper } from '../expert/RequestProgressStepper';
 
 const steps = progressSteps.map((label, index) => ({ id: String(index + 1), label }));
 
-export function RequestProgressCard({ status, progressStep }: {
+export function RequestProgressCard({ status, progressStep, selectedStep, onStepSelect, children }: {
   status: string;
+  selectedStep?: number | null;
+  onStepSelect?: (step: number) => void;
+  children?: ReactNode;
   progressStep?: number | null;
 }) {
   const currentStep = Number.isInteger(progressStep) && progressStep! >= 1 && progressStep! <= steps.length
@@ -20,6 +24,6 @@ export function RequestProgressCard({ status, progressStep }: {
           : `현재 단계: ${progressSteps[currentStep - 1]}`}
       </p>
     </CardHeader>
-    <CardContent><RequestProgressStepper steps={steps} currentStep={cancelled ? null : currentStep} /></CardContent>
+    <CardContent><RequestProgressStepper steps={steps} currentStep={cancelled ? null : currentStep} selectedStep={selectedStep} onStepSelect={cancelled ? undefined : onStepSelect} />{children}</CardContent>
   </Card>;
 }

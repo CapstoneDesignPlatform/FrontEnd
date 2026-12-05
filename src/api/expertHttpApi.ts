@@ -7,7 +7,8 @@ import type {
   MyBidsResponseDto,
 } from "../types/expert";
 import { apiClient } from "./apiClient";
-import { persistAuthTokens } from "./authTokens";
+import Cookies from "js-cookie";
+import { clearAuthTokens, persistAuthTokens, type AuthTokenPayload } from "./authTokens";
 import {
   mapBidDtoToVM,
   mapCreateBidResponseDtoToVM,
@@ -29,14 +30,25 @@ export const expertHttpApi: ExpertApi = {
         "/auth/signup",
         { body: dto },
       )) ?? {};
-    const hasAccessToken = persistAuthTokens(response);
+    clearAuthTokens();
+    let tokens: AuthTokenPayload | undefined = response;
+    if (response.loginRequired || response.login_required || !(response.accessToken || response.access_token)) {
+      try {
+        const login = await apiClient.post<AuthTokenPayload & { role: string }>("/auth/login", {
+          body: { email: dto.email.trim(), password: dto.password },
+        });
+        tokens = login?.role === "EXPERT" ? login : undefined;
+      } catch {
+        // Registration succeeded. Manual login can resume verification.
+        tokens = undefined;
+      }
+    }
+    const hasAccessToken = !!tokens && persistAuthTokens(tokens);
+    if (hasAccessToken) Cookies.set("USER_ROLE", "EXPERT", { expires: 1 });
 
     return {
       hasAccessToken,
-      loginRequired:
-        !hasAccessToken ||
-        response.loginRequired === true ||
-        response.login_required === true,
+      loginRequired: !hasAccessToken,
       profile: mapExpertSignupResponseToProfileVM(response, payload),
     };
   },
@@ -72,8 +84,12 @@ export const expertHttpApi: ExpertApi = {
   },
 
   async updateBid(payload) {
-    void payload;
-    throw new Error("입찰 수정 API는 아직 백엔드에서 제공되지 않습니다.");
+    const dto = mapCreateBidRequestToDto(payload);
+    const response = await apiClient.patch<CreateBidResponseDto>(
+      `/expert/job-posts/${encodeURIComponent(payload.announcementCode)}/bids`,
+      { body: { bid_amount: dto.bid_amount } },
+    );
+    return mapCreateBidResponseDtoToVM(response);
   },
 
   async getMyBids() {

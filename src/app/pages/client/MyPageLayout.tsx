@@ -1,68 +1,19 @@
-import { Outlet, Link, useLocation } from "react-router-dom";
-import { FileText, Building2, MoreHorizontal } from "lucide-react";
+import { Outlet, NavLink } from 'react-router-dom';
+import { Building2, LayoutDashboard } from 'lucide-react';
 
 export function MyPageLayout() {
-  const location = useLocation();
-
-  const tabs = [
-    {
-      label: "현재 진행중인 의뢰",
-      path: "/client/mypage",
-      icon: FileText,
-    },
-    {
-      label: "기업 정보",
-      path: "/client/mypage/company-info",
-      icon: Building2,
-    },
-  ];
-
-  return (
-    <div className="space-y-6">
-      {/* 페이지 타이틀 */}
-      <div>
-        <h1 className="text-3xl font-bold">마이페이지</h1>
-        <p className="text-gray-600 mt-2">의뢰 관리 및 기업 정보를 확인하세요</p>
-      </div>
-
-      {/* 탭 네비게이션 배너 */}
-      <div className="bg-white rounded-lg shadow-sm border">
-        <nav className="flex">
-          {tabs.map((tab, index) => {
-            const Icon = tab.icon;
-            const isActive = location.pathname === tab.path;
-            
-            return (
-              <Link
-                key={tab.path}
-                to={tab.path}
-                className={`
-                  flex-1 flex items-center justify-center gap-2 px-6 py-4 
-                  font-medium transition-colors relative
-                  ${isActive 
-                    ? "text-blue-600 bg-blue-50" 
-                    : "text-gray-600 hover:text-gray-900 hover:bg-gray-50"
-                  }
-                  ${index !== 0 ? "border-l" : ""}
-                  ${index === 0 ? "rounded-l-lg" : ""}
-                  ${index === tabs.length - 1 ? "rounded-r-lg" : ""}
-                `}
-              >
-                <Icon className="w-5 h-5" />
-                <span>{tab.label}</span>
-                {isActive && (
-                  <div className="absolute bottom-0 left-0 right-0 h-1 bg-blue-600 rounded-t" />
-                )}
-              </Link>
-            );
-          })}
-        </nav>
-      </div>
-
-      {/* 페이지 콘텐츠 */}
-      <div>
-        <Outlet />
-      </div>
-    </div>
-  );
+  return <div className="mx-auto max-w-6xl space-y-7 pb-10">
+    <header>
+      <p className="mb-2 text-xs font-semibold tracking-widest text-blue-600">MY PAGE</p>
+      <h1 className="text-3xl font-bold tracking-tight text-slate-950">마이페이지</h1>
+      <p className="mt-2 text-sm text-slate-500">의뢰의 시작부터 완료까지, 진행 상황을 한눈에 확인하세요.</p>
+    </header>
+    <nav aria-label="마이페이지 메뉴" className="flex gap-6 border-b border-slate-200">
+      {[{ label: '의뢰 현황', path: '/client/mypage', icon: LayoutDashboard }, { label: '기업 정보', path: '/client/mypage/company-info', icon: Building2 }].map(({ label, path, icon: Icon }) =>
+        <NavLink key={path} to={path} end className={({ isActive }) => `-mb-px flex items-center gap-2 border-b-2 px-1 pb-3 text-sm font-medium transition-colors ${isActive ? 'border-blue-600 text-blue-600' : 'border-transparent text-slate-500 hover:text-slate-900'}`}>
+          <Icon className="h-4 w-4" aria-hidden="true" />{label}
+        </NavLink>)}
+    </nav>
+    <Outlet />
+  </div>;
 }

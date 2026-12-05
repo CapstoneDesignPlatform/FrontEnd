@@ -1,8 +1,8 @@
+import { AdminRequestProgress } from "../../components/admin/AdminRequestProgress";
 import { useParams, Link } from "react-router-dom";
 import { useState, useEffect } from "react";
 import {
   getAnnouncementDetail,
-  updateAnnouncementStatus,
 } from "../../../api/admin/clientApi";
 import {
   Card,
@@ -28,13 +28,6 @@ import {
   Clock,
   User,
 } from "lucide-react";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "../../components/ui/select";
 import { Download } from "lucide-react";
 import { downloadAnnouncementDetailExcel } from "../../../api/admin/excelApi";
 type ProjectStatus =
@@ -44,7 +37,9 @@ type ProjectStatus =
   | "in_progress"
   | "association"
   | "sent"
-  | "completed";
+  | "completed"
+  | "cancelled"
+  | "unknown";
 
 interface Project {
   id: string;
@@ -136,6 +131,8 @@ export function AdminProjectDetail() {
       .then((res) => {
         const a = res.data;
         const STATUS_MAP: Record<string, ProjectStatus> = {
+          ACTIVE: "bidding",
+          CANCELLED: "cancelled",
           BIDDING: "bidding",
           CLOSED: "closed",
           PAID: "paid",
@@ -157,7 +154,7 @@ export function AdminProjectDetail() {
           requirements: "-",
           createdAt: a.createdAt?.slice(0, 10) ?? "-",
           updatedAt: a.createdAt?.slice(0, 10) ?? "-",
-          initialStatus: STATUS_MAP[a.status] ?? "bidding",
+          initialStatus: STATUS_MAP[a.status] ?? "unknown",
           client: {
             name: a.clientName ?? "-",
             email: "-",
@@ -191,7 +188,7 @@ export function AdminProjectDetail() {
             isSelected: b.bidStatus === "SELECTED",
           })),
         });
-        setProjectStatus(STATUS_MAP[a.status] ?? "bidding");
+        setProjectStatus(STATUS_MAP[a.status] ?? "unknown");
       })
       .catch(() => setError("데이터를 불러오지 못했습니다."))
       .finally(() => setLoading(false));
@@ -212,6 +209,8 @@ export function AdminProjectDetail() {
 
   const getStatusBadge = (status: ProjectStatus) => {
     switch (status) {
+      case "cancelled": return <Badge variant="outline">취소</Badge>;
+      case "unknown": return <Badge variant="outline">상태 확인 필요</Badge>;
       case "bidding":
         return (
           <Badge variant="outline" className="bg-blue-100 text-blue-700">
@@ -254,31 +253,6 @@ export function AdminProjectDetail() {
             완료
           </Badge>
         );
-    }
-  };
-
-  const getStatusLabel = (status: ProjectStatus) => {
-    const labels: Record<ProjectStatus, string> = {
-      bidding: "입찰 중",
-      closed: "마감",
-      paid: "결제",
-      in_progress: "진단시작",
-      association: "협회경유",
-      sent: "발송",
-      completed: "완료",
-    };
-    return labels[status];
-  };
-
-  const handleStatusChange = async (value: string) => {
-    try {
-      await updateAnnouncementStatus(project.code, value);
-      setProjectStatus(value as ProjectStatus);
-      alert(
-        `의뢰 상태를 "${getStatusLabel(value as ProjectStatus)}"로 변경했습니다.`,
-      );
-    } catch {
-      alert("상태 변경에 실패했습니다.");
     }
   };
 
@@ -327,23 +301,11 @@ export function AdminProjectDetail() {
             <Download className="h-3 w-3" />
             Excel 다운로드
           </Button>
-          <label className="text-xs text-gray-600">진행 상태 변경</label>
-          <Select value={projectStatus} onValueChange={handleStatusChange}>
-            <SelectTrigger className="w-40">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="bidding">입찰 중</SelectItem>
-              <SelectItem value="closed">마감</SelectItem>
-              <SelectItem value="paid">결제</SelectItem>
-              <SelectItem value="in_progress">진단시작</SelectItem>
-              <SelectItem value="association">협회경유</SelectItem>
-              <SelectItem value="sent">발송</SelectItem>
-              <SelectItem value="completed">완료</SelectItem>
-            </SelectContent>
-          </Select>
+
         </div>
       </div>
+
+      <AdminRequestProgress key={project.code} code={project.code} />
 
       <div className="grid lg:grid-cols-3 gap-4">
         <div className="lg:col-span-2 space-y-4">
@@ -710,7 +672,6 @@ export function AdminProjectDetail() {
               <tbody>
                 {[
                   ["의뢰 등록", project.createdAt],
-                  ["입찰 시작", `${project.createdAt} 14:30`],
                   ...(project.selectedExpert
                     ? [["전문가 선택", project.selectedExpert.selectedAt]]
                     : []),

@@ -18,7 +18,7 @@ import {
   QUALIFICATION_TYPE_OPTIONS,
 } from "./verificationConstants";
 
-interface ExpertVerificationFormCardProps {
+export interface ExpertVerificationFormCardProps {
   pendingDraft?: boolean;
   businessLicense: VerificationBusinessLicenseData;
   canSubmit: boolean;
@@ -203,7 +203,7 @@ interface QualificationTypeToggleProps {
   value: string;
 }
 
-function QualificationTypeToggle({
+export function QualificationTypeToggle({
   disabled,
   onChange,
   value,

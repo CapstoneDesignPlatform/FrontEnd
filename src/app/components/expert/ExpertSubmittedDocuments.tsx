@@ -6,7 +6,7 @@ import { shouldUseMockApi } from '../../../api/apiMode';
 import { fetchExpertFile } from '../../../api/expertFileDownload';
 import type { ExpertVerificationStatusVM } from '../../../types/expertVerification';
 
-function DocumentDownload({ fileId, label, filename }: { fileId?: number; label: string; filename?: string }) {
+export function DocumentDownload({ fileId, label, filename }: { fileId?: number; label: string; filename?: string }) {
   const active = useRef<AbortController | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -40,7 +40,7 @@ function DocumentDownload({ fileId, label, filename }: { fileId?: number; label:
       if (active.current === controller) { active.current = null; setBusy(false); }
     }
   }
-  return <li className="rounded-lg border p-3 space-y-2">
+  return <div className="rounded-lg border p-3 space-y-2">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <div className="min-w-0"><p className="text-sm font-medium">{label}</p>{filename && <p className="text-xs text-gray-500 break-all">{filename}</p>}</div>
       <Button type="button" variant="outline" size="sm" disabled={!available || busy} onClick={() => void download()} aria-label={`${label} 다운로드`}>
@@ -49,7 +49,7 @@ function DocumentDownload({ fileId, label, filename }: { fileId?: number; label:
     </div>
     {!available && <p className="text-xs text-gray-500">{shouldUseMockApi ? '데모 서류는 다운로드할 수 없습니다.' : '다운로드할 파일 정보가 없습니다.'}</p>}
     {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
-  </li>;
+  </div>;
 }
 
 export function ExpertSubmittedDocuments({ verificationRequest }: { verificationRequest: ExpertVerificationStatusVM }) {
@@ -57,9 +57,9 @@ export function ExpertSubmittedDocuments({ verificationRequest }: { verification
   const business = verificationRequest.businessLicense;
   return <section aria-label="본인 제출 서류" className="space-y-3">
     <h3 className="font-semibold text-gray-900">본인 제출 서류</h3>
-    {!certificates.length && !business ? <p className="text-sm text-gray-500">등록된 서류가 없습니다.</p> : <ul className="space-y-2">
+    {!certificates.length && !business ? <p className="text-sm text-gray-500">등록된 서류가 없습니다.</p> : <div className="space-y-2">
       {certificates.map((certificate, index) => <DocumentDownload key={`${certificate.fileId}-${index}`} fileId={certificate.fileId} label={`자격증 ${index + 1}${certificate.licenseType ? ` · ${certificate.licenseType}` : ''}`} filename={certificate.fileName} />)}
       {business && <DocumentDownload key={`business-${business.fileId}`} fileId={business.fileId} label="사업자등록증" filename={business.fileName} />}
-    </ul>}
+    </div>}
   </section>;
 }
