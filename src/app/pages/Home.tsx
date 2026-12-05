@@ -28,7 +28,7 @@ export function Home() {
                 </Link>
               </Button>
               <p className="mt-2 max-w-xs text-sm text-blue-100">
-                회원가입 후 의뢰 또는 비회원 의뢰 안내를 선택하세요.
+                회원 또는 휴대폰 인증으로 의뢰하세요.
               </p>
             </div>
             <Button asChild size="lg" variant="outline" className="bg-white/10 hover:bg-white/20 text-white border-white/30">
@@ -96,7 +96,7 @@ export function Home() {
                   </div>
                   <div>
                     <h3 className="mb-2">회원가입</h3>
-                    <p className="text-gray-600">회원가입 후 서비스를 이용할 수 있습니다. 비회원 휴대폰 인증은 준비 중입니다.</p>
+                    <p className="text-gray-600">회원으로 기업진단을 의뢰하고 진행 상황을 확인할 수 있습니다.</p>
                   </div>
                 </div>
                 <div className="flex gap-4">

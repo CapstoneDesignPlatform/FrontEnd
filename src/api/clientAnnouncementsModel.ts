@@ -33,7 +33,12 @@ export interface MyAnnouncements {
 
 export interface AnnouncementDetail extends Omit<AnnouncementSummary, 'id'> {
   announcement_code: string;
+  selection_round?: number;
   current_industry: string | null;
+  current_industry_detail?: string | null;
+  current_license?: string | null;
+  diagnosis_reason_detail?: string | null;
+  capital?: number | null;
   bids: AnnouncementBid[];
   client_info: {
     company_name: string | null;
@@ -42,6 +47,8 @@ export interface AnnouncementDetail extends Omit<AnnouncementSummary, 'id'> {
     address: string | null;
     email: string | null;
     contact: string | null;
+    website?: string | null;
+    description?: string | null;
     founded_date: string | null;
     capital: number | null;
   };
@@ -49,6 +56,7 @@ export interface AnnouncementDetail extends Omit<AnnouncementSummary, 'id'> {
 
 const steps = ['필요 정보 등록', '입찰 검토', '전문가 선택', '진단시작', '협회 경유', '작성 완료 및 발송', '수령'];
 export const progressSteps = steps;
+export const clientProgressSteps = ['필요 정보 등록', '입찰 검토', '전문가 선택', '진단시작', '진단완료 및 자료전달', '수령 확인'];
 
 export function announcementStatus(project: Pick<AnnouncementSummary, 'status' | 'progress_step'>) {
   if (project.status === 'CANCELLED') return '취소';

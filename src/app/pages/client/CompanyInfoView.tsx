@@ -8,6 +8,7 @@ import { Textarea } from "../../components/ui/textarea";
 import { Edit, Save, X, Info } from "lucide-react";
 import { toast } from "sonner";
 import { userInstance } from "../../../api/instance"; 
+import { formatBusinessNumber } from "../../utils/businessNumber";
 import DaumPostcodeEmbed from "react-daum-postcode";
 
 const emptyCompanyInfo = {
@@ -30,13 +31,6 @@ export function CompanyInfoView() {
   
   // 💡 주소 모달 창 상태 추가
   const [isPostcodeOpen, setIsPostcodeOpen] = useState(false);
-
-  const formatBusinessNumber = (value: string) => {
-    const nums = value.replace(/[^\d]/g, "");
-    if (nums.length <= 3) return nums;
-    if (nums.length <= 5) return `${nums.slice(0, 3)}-${nums.slice(3)}`;
-    return `${nums.slice(0, 3)}-${nums.slice(3, 5)}-${nums.slice(5, 10)}`;
-  };
 
   const formatPhoneNumber = (value: string) => {
     const nums = value.replace(/[^\d]/g, "");

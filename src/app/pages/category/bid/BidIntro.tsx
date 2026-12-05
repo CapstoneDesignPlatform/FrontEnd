@@ -9,7 +9,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 
-import { progressSteps } from "../../../../api/clientAnnouncementsModel";
+import { clientProgressSteps as progressSteps } from "../../../../api/clientAnnouncementsModel";
 import { industries } from "../../client/createProject/createProjectConfig";
 import { Button } from "../../../components/ui/button";
 import { Card, CardDescription, CardHeader, CardTitle } from "../../../components/ui/card";

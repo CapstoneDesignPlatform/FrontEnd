@@ -6,6 +6,7 @@ import {
   RESEND_COOLDOWN_SECONDS,
   confirmCode,
   createGuestSession,
+  formatGuestContact,
   isSessionValid,
   parseGuestSession,
   phoneDigits,
@@ -107,4 +108,10 @@ test("형식이 맞지 않는 저장 값은 조회 세션으로 쓰지 않는다
   ]) {
     assert.equal(parseGuestSession(saved), null, JSON.stringify(saved));
   }
+});
+
+test("비회원 기업 정보 연락처를 하이픈 형식으로 보낸다", () => {
+  assert.equal(formatGuestContact(phone), "010-1234-5678");
+  assert.equal(formatGuestContact("010-1234-5678"), "010-1234-5678");
+  assert.equal(formatGuestContact("0111234567"), "011-123-4567");
 });

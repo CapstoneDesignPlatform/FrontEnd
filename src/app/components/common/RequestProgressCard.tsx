@@ -2,14 +2,15 @@ import { progressSteps } from '../../../api/clientAnnouncementsModel';
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
 import { RequestProgressStepper } from '../expert/RequestProgressStepper';
 
-const steps = progressSteps.map((label, index) => ({ id: String(index + 1), label }));
-
-export function RequestProgressCard({ status, progressStep }: {
+export function RequestProgressCard({ status, progressStep, labels = progressSteps }: {
   status: string;
   progressStep?: number | null;
+  labels?: string[];
 }) {
-  const currentStep = Number.isInteger(progressStep) && progressStep! >= 1 && progressStep! <= steps.length
-    ? progressStep! : null;
+  const steps = labels.map((label, index) => ({ id: String(index + 1), label }));
+  const displayStep = labels.length === 6 && progressStep === 7 ? 6 : progressStep;
+  const currentStep = Number.isInteger(displayStep) && displayStep! >= 1 && displayStep! <= steps.length
+    ? displayStep! : null;
   const cancelled = status === 'CANCELLED';
   return <Card>
     <CardHeader>
@@ -17,7 +18,7 @@ export function RequestProgressCard({ status, progressStep }: {
       <p className="text-sm text-slate-500">
         {cancelled ? '취소된 의뢰입니다. 진행 단계를 표시하지 않습니다.'
           : currentStep === null ? '서버에서 유효한 진행 단계가 제공되지 않았습니다.'
-          : `현재 단계: ${progressSteps[currentStep - 1]}`}
+          : `현재 단계: ${labels[currentStep - 1]}`}
       </p>
     </CardHeader>
     <CardContent><RequestProgressStepper steps={steps} currentStep={cancelled ? null : currentStep} /></CardContent>
