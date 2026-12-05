@@ -4,7 +4,7 @@ import { ArrowLeft, CheckCircle2, CircleAlert, ClipboardList } from "lucide-reac
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { toast } from "sonner";
 
-import { createBid, getExpertJobDetail } from "../../../api/expert";
+import { createBid, getExpertJobDetail, updateBid } from "../../../api/expert";
 import type { CreateBidRequest, MyBidItemVM } from "../../../types/expert";
 import { AsyncStateCard } from "../../components/common/AsyncStateCard";
 import { Badge } from "../../components/ui/badge";
@@ -51,11 +51,7 @@ export function ExpertBidPage() {
       payload: CreateBidRequest,
       isEditing: boolean,
     ): Promise<SubmitBidResult> => {
-      if (isEditing) {
-        throw new Error("입찰 금액 수정 저장은 현재 지원되지 않습니다.");
-      }
-
-      const bid = await createBid(payload);
+      const bid = isEditing ? await updateBid(payload) : await createBid(payload);
 
       return { bid, isEditing };
     },
@@ -114,11 +110,6 @@ export function ExpertBidPage() {
       return;
     }
 
-    if (isEditingBid) {
-      toast.error("입찰 금액 수정 저장은 현재 지원되지 않습니다.");
-      return;
-    }
-
     if (!hasReadCautions || !hasAgreedToBid) {
       toast.error("주의사항 확인 및 최종 입찰 동의가 필요합니다.");
       return;
@@ -157,7 +148,7 @@ export function ExpertBidPage() {
   const canEditBid = !isEditingBid || project.myBid?.status === "대기 중";
   const canEnterBid = canBid && canEditBid;
   const canSubmit =
-    canEnterBid && !isEditingBid && amount !== null && amount > 0 &&
+    canEnterBid && amount !== null && amount > 0 &&
     hasReadCautions && hasAgreedToBid && !isSubmittingBid;
 
   return (
@@ -213,7 +204,7 @@ export function ExpertBidPage() {
             </p>
             <p className="mt-1">
               {canEnterBid
-                ? "금액을 입력하며 확인할 수 있지만, 현재 수정 저장은 지원되지 않습니다. 기존 입찰 금액은 그대로 유지됩니다."
+                ? "새 입찰 금액을 입력하고 동의 항목을 체크한 뒤 수정 확인을 눌러주세요."
                 : project.myBid
                   ? "입찰 중인 의뢰의 대기 중인 입찰만 수정할 수 있습니다."
                   : "기존 입찰 정보를 확인할 수 없습니다. 새로고침 후 다시 시도해주세요."}
@@ -343,7 +334,7 @@ export function ExpertBidPage() {
                 ? "입찰 수정 중"
                 : "입찰 제출 중"
               : isEditingBid
-                ? "수정 저장 준비 중"
+                ? "수정 확인"
                 : "입찰 참여"}
           </Button>
         </div>
