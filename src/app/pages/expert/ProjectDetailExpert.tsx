@@ -1,9 +1,10 @@
 import { useCallback } from "react";
 import { useParams, useNavigate, Link } from "react-router-dom";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../../components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "../../components/ui/card";
 import { Button } from "../../components/ui/button";
 import { Badge } from "../../components/ui/badge";
 import { Users } from "lucide-react";
+import { ExpertRequestInfo } from "../../components/expert/ExpertRequestInfo";
 import { AsyncStateCard } from "../../components/common/AsyncStateCard";
 import { getExpertJobDetail } from "../../../api/expert";
 import { useAsyncData } from "../../hooks/useAsyncData";
@@ -108,88 +109,8 @@ export function ProjectDetailExpert() {
       </div>
 
       <div className="grid gap-3 md:gap-6 lg:grid-cols-3">
-        {/* 주요 정보 */}
-        <div className="space-y-3 md:space-y-6 lg:col-span-2">
-          {/* 의뢰인이 입력한 정보 */}
-          <Card className="gap-3 md:gap-6">
-            <CardHeader className="p-3 md:px-6 md:pt-6">
-              <CardTitle className="text-base md:text-lg">의뢰 정보</CardTitle>
-              <CardDescription className="hidden text-xs md:block md:text-sm">
-                의뢰인이 입력한 상세 정보입니다.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="px-3 pb-3 text-[13px] [&:last-child]:pb-3 md:px-6 md:pb-6 md:text-base md:[&:last-child]:pb-6">
-              <div className="space-y-2 md:space-y-4">
-                <div className="grid grid-cols-2 gap-2 border-b pb-2 md:gap-4 md:pb-4">
-                  <div className="min-w-0">
-                    <p className="mb-0.5 text-[11px] text-gray-600 md:mb-1 md:text-sm">업종</p>
-                    <p className="font-medium leading-snug">{project.industry}</p>
-                  </div>
-                  <div className="min-w-0">
-                    <p className="mb-0.5 text-[11px] text-gray-600 md:mb-1 md:text-sm">의뢰 유형</p>
-                    <p className="font-medium leading-snug">{project.type}</p>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-2 border-b pb-2 md:gap-4 md:pb-4">
-                  <div className="min-w-0">
-                    <p className="mb-0.5 text-[11px] text-gray-600 md:mb-1 md:text-sm">사업자 유형</p>
-                    <p className="font-medium leading-snug">
-                      {project.businessType ?? "사업자 유형 미공개"}
-                    </p>
-                  </div>
-                  {project.classification && (
-                    <div className="min-w-0">
-                      <p className="mb-0.5 text-[11px] text-gray-600 md:mb-1 md:text-sm">구분</p>
-                      <p className="font-medium leading-snug">{project.classification}</p>
-                    </div>
-                  )}
-                </div>
-
-                {/* 필요 면허 유형일 때 */}
-                {project.type === "필요 면허" && (
-                  <>
-                    {project.requiredLicense && (
-                      <div className="border-b pb-2 md:pb-4">
-                        <p className="mb-0.5 text-[11px] text-gray-600 md:mb-1 md:text-sm">필요 면허</p>
-                        <p className="font-medium leading-snug">{project.requiredLicense}</p>
-                      </div>
-                    )}
-                    {project.currentIndustry && (
-                      <div className="border-b pb-2 md:pb-4">
-                        <p className="mb-0.5 text-[11px] text-gray-600 md:mb-1 md:text-sm">현재 업종</p>
-                        <p className="font-medium leading-snug">{project.currentIndustry}</p>
-                      </div>
-                    )}
-                  </>
-                )}
-
-                {/* 실태 조사 유형일 때 */}
-                {project.type === "실태 조사" && project.currentLicense && (
-                  <div className="border-b pb-2 md:pb-4">
-                    <p className="mb-0.5 text-[11px] text-gray-600 md:mb-1 md:text-sm">보유 면허</p>
-                    <p className="font-medium leading-snug">{project.currentLicense}</p>
-                  </div>
-                )}
-
-                {/* 기타 유형일 때 */}
-                {project.type === "기타" && project.reason && (
-                  <div className="border-b pb-2 md:pb-4">
-                    <p className="mb-0.5 text-[11px] text-gray-600 md:mb-1 md:text-sm">진단 사유</p>
-                    <p className="font-medium leading-snug">{project.reason}</p>
-                  </div>
-                )}
-
-                {/* 자산 규모 */}
-                {project.assetScale && project.assetScale !== "-" && (
-                  <div>
-                    <p className="mb-0.5 text-[11px] text-gray-600 md:mb-1 md:text-sm">자산 규모</p>
-                    <p className="font-medium leading-snug">{project.assetScale}</p>
-                  </div>
-                )}
-              </div>
-            </CardContent>
-          </Card>
+        <div className="lg:col-span-2">
+          <ExpertRequestInfo request={project} />
         </div>
 
         {/* 사이드바 */}
@@ -220,7 +141,6 @@ export function ProjectDetailExpert() {
               {canBid ? (
                 <ul className="space-y-0.5 text-xs leading-snug text-blue-800 md:space-y-1 md:text-sm">
                   <li>• 입찰가는 협상 전 가격입니다</li>
-                  <li>• 의뢰인이 선택하면 연락처가 공개됩니다</li>
                   <li>• 최종 가격은 직접 협상으로 결정됩니다</li>
                 </ul>
               ) : (

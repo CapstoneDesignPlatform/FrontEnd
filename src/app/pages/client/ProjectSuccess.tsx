@@ -1,4 +1,4 @@
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../../components/ui/card";
 import { Button } from "../../components/ui/button";
 import { CheckCircle2, ClipboardList, Home } from "lucide-react";
@@ -7,6 +7,7 @@ import { getStoredAccessToken } from "../../../api/authTokens";
 
 export function ProjectSuccess() {
   const navigate = useNavigate();
+  const guestCode = useLocation().state?.guestCode;
   const isLoggedIn = !!getStoredAccessToken();
 
   return (
@@ -23,7 +24,7 @@ export function ProjectSuccess() {
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-6">
-            {!isLoggedIn && <p className="rounded-lg border border-blue-100 bg-blue-50 p-6 text-sm text-gray-600">비회원 휴대폰 조회 기능은 준비 중입니다.</p>}
+            {!isLoggedIn && !guestCode && <p className="rounded-lg border border-blue-100 bg-blue-50 p-6 text-sm text-gray-600">내 의뢰 확인하기에서 휴대폰 인증 후 의뢰를 조회할 수 있습니다.</p>}
 
             <div className="success-next bg-blue-50 rounded-lg p-4 text-left">
               <h3 className="font-semibold text-blue-900 mb-2">다음 단계 안내</h3>
@@ -42,7 +43,7 @@ export function ProjectSuccess() {
                 </li>
                 <li className="flex items-start gap-2">
                   <span className="text-blue-600 font-bold">4.</span>
-                  <span>전문가 후보와 제안 금액을 비교할 수 있으며, 선정 확정 기능은 준비 중입니다.</span>
+                  <span>{isLoggedIn ? "전문가 후보와 제안 금액을 비교할 수 있으며, 선정 확정 기능은 준비 중입니다." : "입찰을 마감한 뒤 전문가를 선정할 수 있습니다."}</span>
                 </li>
               </ul>
             </div>
@@ -67,7 +68,7 @@ export function ProjectSuccess() {
                 <Home className="mr-2 h-5 w-5" />
                 메인으로
               </Button>
-              <Button size="lg" className="bg-blue-600 hover:bg-blue-700" onClick={() => navigate(isLoggedIn ? "/client/projects" : "/check-request")}>
+              <Button size="lg" className="bg-blue-600 hover:bg-blue-700" onClick={() => navigate(isLoggedIn ? "/client/projects" : typeof guestCode === "string" && guestCode.trim() ? `/client/guest-request-view/${encodeURIComponent(guestCode)}` : "/check-request?method=phone")}>
                 <ClipboardList className="mr-2 h-5 w-5" />
                 내 의뢰 확인하기
               </Button>

@@ -1,4 +1,5 @@
-import { useCallback } from "react";
+import { clientProgressSteps } from "../../../api/clientAnnouncementsModel";
+import { useCallback, useState } from "react";
 import { Link, Navigate, useParams } from "react-router-dom";
 import { ArrowLeft } from "lucide-react";
 
@@ -18,6 +19,8 @@ import { Badge } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "../../components/ui/card";
 import { useAsyncData } from "../../hooks/useAsyncData";
+import { GuestRequestActions } from "./GuestRequestActions";
+import { shouldUseMockApi } from "../../../api/apiMode";
 import { BidSummary } from "./AnnouncementViews";
 
 /**
@@ -30,6 +33,7 @@ export function GuestRequestView() {
 }
 
 function GuestRequestContent({ code }: { code: string }) {
+  const [isUpdating, setIsUpdating] = useState(false);
   const load = useCallback(async () => {
     const session = readGuestSession();
     if (!session) throw new GuestApiError(401, "휴대폰 인증이 필요합니다.");
@@ -44,7 +48,7 @@ function GuestRequestContent({ code }: { code: string }) {
   const { data: project, error, isLoading, reload } = useAsyncData(load);
   const status = error instanceof GuestApiError ? error.status : null;
 
-  if (status === 401) return <Navigate to="/check-request" replace />;
+  if (status === 401) return <Navigate to={`/check-request?method=phone&code=${encodeURIComponent(code)}`} replace />;
 
   return (
     <div className="space-y-6">
@@ -54,7 +58,7 @@ function GuestRequestContent({ code }: { code: string }) {
       </Link>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-3xl">비회원 의뢰 조회</h1>
-        <Button variant="outline" onClick={reload} disabled={isLoading}>새로고침</Button>
+        <Button variant="outline" onClick={reload} disabled={isLoading || isUpdating}>새로고침</Button>
       </div>
 
       {isLoading && <p role="status" className="py-8 text-slate-500">의뢰 정보를 불러오는 중입니다.</p>}
@@ -79,7 +83,7 @@ function GuestRequestContent({ code }: { code: string }) {
 
       {!isLoading && !error && project && (
         <>
-          <RequestProgressCard status={project.status} progressStep={project.progress_step} />
+          <RequestProgressCard labels={clientProgressSteps} status={project.status} progressStep={project.progress_step} />
           <Card>
             <CardHeader>
               <Badge variant="outline" className="w-fit">{announcementStatus(project)}</Badge>
@@ -111,18 +115,20 @@ function GuestRequestContent({ code }: { code: string }) {
                 ["연락처", project.client_info.contact],
                 ["이메일", project.client_info.email],
                 ["설립일", project.client_info.founded_date],
+                ["웹사이트", project.client_info.website],
+                ["회사 설명", project.client_info.description],
                 ["자본금", formatAmount(project.client_info.capital, "억원")],
               ]}
             />
           </div>
-          <Card>
+          {shouldUseMockApi ? <Card>
             <CardHeader>
               <CardTitle>전문가 제안</CardTitle>
             </CardHeader>
             <CardContent>
               <BidSummary bids={project.bids} />
             </CardContent>
-          </Card>
+          </Card> : <GuestRequestActions project={project} reload={reload} onBusyChange={setIsUpdating} />}
         </>
       )}
     </div>

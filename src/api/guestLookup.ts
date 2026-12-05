@@ -1,11 +1,12 @@
 import {
+  formatGuestContact,
   isSessionValid,
   parseGuestSession,
   type GuestSession,
 } from "../app/utils/phoneVerification";
 import { guestLookupMockApi } from "../mocks/guestLookup";
 import type { GuestLookupApi } from "../types/guestLookup";
-import { apiClient, ApiError } from "./apiClient";
+import { ApiClient, ApiError } from "./apiClient";
 import { shouldUseMockApi } from "./apiMode";
 import { parseAnnouncementDetail } from "./clientAnnouncementsModel";
 import { GuestApiError } from "./guestApiError";
@@ -28,6 +29,8 @@ async function call<T>(request: () => Promise<T>): Promise<T> {
     throw toGuestApiError(error);
   }
 }
+
+const apiClient = new ApiClient({ getAccessToken: () => undefined });
 
 const phoneTokenHeader = (phoneToken: string) => ({ "X-Phone-Token": phoneToken });
 
@@ -90,3 +93,43 @@ export function saveGuestSession(session: GuestSession) {
 export function clearGuestSession() {
   window.sessionStorage.removeItem(sessionKey);
 }
+
+export interface GuestClientInfo {
+  representativeName: string;
+  contact: string;
+  email: string;
+  companyName: string;
+  businessNumber: string;
+  address: string;
+  website: string;
+  description: string;
+}
+
+export const guestAnnouncementActions = {
+  create(token: string, clientInfo: GuestClientInfo, announcement: import("../app/pages/client/createProject/announcementPayload").AnnouncementCreatePayload) {
+    return call(() => apiClient.post<{ announcement_code: string }>("/announcements/guest", {
+      headers: phoneTokenHeader(token), body: { clientInfo: { ...clientInfo, contact: formatGuestContact(clientInfo.contact) }, announcement },
+    }));
+  },
+  updateClientInfo(token: string, code: string, body: GuestClientInfo) {
+    return call(() => apiClient.request<unknown>(`/announcements/guest/${encodeURIComponent(code)}/client-info`, {
+      method: "PUT", headers: phoneTokenHeader(token),
+      body: { ...body, contact: formatGuestContact(body.contact) },
+    }));
+  },
+  close(token: string, code: string) {
+    return call(() => apiClient.patch<void>(`/announcements/guest/${encodeURIComponent(code)}/close`, {
+      headers: phoneTokenHeader(token),
+    }));
+  },
+  select(token: string, code: string, bidId: number, finalAmount: number) {
+    return call(() => apiClient.patch<unknown>(`/announcements/guest/${encodeURIComponent(code)}/bids/${bidId}/select`, {
+      headers: phoneTokenHeader(token), body: { final_amount: finalAmount },
+    }));
+  },
+  cancelSelection(token: string, code: string, bidId: number, selectionRound: number, reason: string) {
+    return call(() => apiClient.patch<unknown>(`/announcements/guest/${encodeURIComponent(code)}/bids/${bidId}/cancel-selection`, {
+      headers: phoneTokenHeader(token), body: { selection_round: selectionRound, reason },
+    }));
+  },
+};

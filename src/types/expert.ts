@@ -156,7 +156,12 @@ export interface CompanySummaryDto {
 
 export interface JobPostDetailResponseDto extends JobPostListItemDto {
   created_at: string;
-  company: CompanySummaryDto;
+  company?: CompanySummaryDto | null;
+  category?: string | null;
+  current_industry_detail?: string | null;
+  held_license?: string | null;
+  diagnosis_reason?: string | null;
+  diagnosis_reason_detail?: string | null;
   my_bid?: MyBidSummaryDto | null;
 }
 
@@ -231,13 +236,6 @@ export interface ExpertSignupResponseDto {
   user?: UserSummaryDto;
 }
 
-export interface CompanySummaryVM {
-  id: number;
-  name: string;
-  representative: string | null;
-  location?: string | null;
-}
-
 export interface ExpertJobListItemVM {
   id: number;
   announcementCode: string;
@@ -278,7 +276,9 @@ export interface ExpertJobListResultVM {
 
 export interface ExpertJobDetailVM extends ExpertJobListItemVM {
   createdAt: string;
-  company: CompanySummaryVM;
+  capital?: string;
+  currentIndustryDetail?: string;
+  reasonDetail?: string;
   myBid?: ExpertJobMyBidVM;
 }
 

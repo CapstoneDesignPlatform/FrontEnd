@@ -74,11 +74,6 @@ export const expertMockApi: ExpertApi = {
         created_at: listItem.posted_at,
         has_my_bid: listItem.has_my_bid === true,
         my_bid: listItem.has_my_bid === true ? mockExpertJobDetailDto.my_bid : null,
-        company: {
-          ...mockExpertJobDetailDto.company,
-          id: listItem.company_id ?? mockExpertJobDetailDto.company.id,
-          name: listItem.company_name ?? mockExpertJobDetailDto.company.name,
-        },
       }),
     );
   },

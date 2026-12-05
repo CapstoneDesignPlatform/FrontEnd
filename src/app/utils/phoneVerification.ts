@@ -27,6 +27,11 @@ export function phoneDigits(value: string): string {
   return value.replace(/\D/g, "");
 }
 
+/** 인증된 번호를 기업 정보 API가 받는 하이픈 형식으로 변환한다. */
+export function formatGuestContact(value: string): string {
+  return phoneDigits(value).replace(/^(01[016789])(\d{3,4})(\d{4})$/, "$1-$2-$3");
+}
+
 /** 휴대폰 번호(숫자만)가 올바르면 빈 문자열, 아니면 안내 문구를 돌려준다. */
 export function phoneError(digits: string): string {
   return /^01[016789]\d{7,8}$/.test(digits) ? "" : "올바른 휴대폰 번호를 입력해 주세요.";

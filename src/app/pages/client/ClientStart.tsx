@@ -1,16 +1,15 @@
-import { useState } from "react";
 import { Link, useOutletContext } from "react-router-dom";
 import type { RootOutletContext } from "../../types/rootContext";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../../components/ui/card";
 import { Button } from "../../components/ui/button";
 import { UserCircle, FileText } from "lucide-react";
+import { shouldUseMockApi } from "../../../api/apiMode";
 
 const requestNext = "/client/company-info";
 const loginPath = `/login?next=${encodeURIComponent(requestNext)}`;
 const registerPath = `/register?type=client&next=${encodeURIComponent(requestNext)}`;
 
 export function ClientStart() {
-  const [showGuestGuide, setShowGuestGuide] = useState(false);
   const { user } = useOutletContext<RootOutletContext>();
   const isLoggedIn = user?.type === "client";
 
@@ -19,7 +18,7 @@ export function ClientStart() {
       <div className="max-w-4xl w-full">
         <div className="text-center mb-8">
           <h1 className="text-3xl font-bold mb-2">기업진단 의뢰하기</h1>
-          <p className="text-gray-600">회원가입 후 의뢰하거나, 비회원 의뢰 방법을 확인해 주세요.</p>
+          <p className="text-gray-600">회원 또는 휴대폰 인증으로 기업진단을 의뢰할 수 있습니다.</p>
         </div>
         <div className="grid md:grid-cols-2 gap-6">
           <Card className="client-member flex flex-col border-blue-100">
@@ -55,21 +54,18 @@ export function ClientStart() {
               <div className="mx-auto mb-4 w-16 h-16 bg-blue-100 rounded-full flex items-center justify-center">
                 <FileText className="w-10 h-10 text-blue-600" aria-hidden="true" />
               </div>
-              <CardTitle className="text-xl">비회원으로 의뢰</CardTitle>
-              <CardDescription>회원가입 없이 휴대폰 인증으로 의뢰하는 방식입니다.</CardDescription>
+              <CardTitle className="text-xl">비회원 의뢰</CardTitle>
+              <CardDescription>휴대폰 인증으로 의뢰를 등록하고 관리할 수 있습니다.</CardDescription>
             </CardHeader>
             <CardContent className="flex flex-1 flex-col gap-6">
-              <p className="text-sm text-gray-600">현재 비회원 휴대폰 인증은 준비 중이며, 의뢰 접수는 회원 로그인 후 이용할 수 있습니다.</p>
-              <div className="mt-auto pt-4 space-y-3">
-                <Button type="button" variant="outline" className="w-full" onClick={() => setShowGuestGuide(true)} aria-expanded={showGuestGuide} aria-controls="guest-request-guide">
-                  비회원 의뢰 안내
+              <p className="text-sm text-gray-600">인증 후 해당 번호로 등록한 의뢰와 전문가 제안을 확인할 수 있습니다.</p>
+              <div className="mt-auto space-y-3 pt-4">
+                {!isLoggedIn && !shouldUseMockApi && <Button asChild className="w-full">
+                  <Link to="/client/create-project/construction">비회원으로 의뢰하기</Link>
+                </Button>}
+                <Button asChild variant="outline" className="w-full">
+                  <Link to="/check-request?method=phone">비회원 의뢰 확인하기</Link>
                 </Button>
-                {showGuestGuide && (
-                  <div id="guest-request-guide" role="status" className="rounded-lg border p-4 text-sm text-gray-600 space-y-3">
-                    <p>비회원 의뢰는 아직 이용할 수 없습니다. 지금 의뢰하려면 {isLoggedIn ? "회원으로 의뢰하기를 선택해 주세요." : "회원가입 또는 로그인 후 진행해 주세요."}</p>
-                    {!isLoggedIn && <Link to={loginPath} className="inline-block text-blue-600 font-medium hover:underline">로그인하고 의뢰하기</Link>}
-                  </div>
-                )}
               </div>
             </CardContent>
           </Card>
