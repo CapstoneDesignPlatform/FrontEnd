@@ -9,7 +9,12 @@ import { Input } from "../../components/ui/input";
 import { Label } from "../../components/ui/label";
 import { Textarea } from "../../components/ui/textarea";
 import { userInstance } from "../../../api/instance";
+import { shouldUseMockApi } from "../../../api/apiMode";
 import { getStoredAccessToken } from "../../../api/authTokens";
+import { clearGuestSession, GuestApiError, guestAnnouncementActions, readGuestSession } from "../../../api/guestLookup";
+import { emptyGuestClientInfo, GuestClientFields } from "./GuestClientFields";
+import { formatGuestContact } from "../../utils/phoneVerification";
+import { GuestCreateVerification } from "./GuestCreateVerification";
 import { buildRequestFinancialPayload, normalizeFinancialInput, parseFinancialAmount } from "./createProject/requestFinancialPayload";
 import {
   buildConstructionAnnouncementPayload,
@@ -619,6 +624,9 @@ export function CreateProject() {
   const [customDiagnosisDetails, setCustomDiagnosisDetails] = useState("");
   const [purpose,  setPurpose]  = useState<ProjectTab | "">("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [guestPhone, setGuestPhone] = useState(() => readGuestSession()?.phone ?? "");
+  const [guestClientInfo, setGuestClientInfo] = useState(emptyGuestClientInfo);
+  const isLoggedIn = Boolean(getStoredAccessToken());
   const submitLock = useRef(false);
   const [isReviewing, setIsReviewing] = useState(false);
   const [showSubmitConfirmation, setShowSubmitConfirmation] = useState(false);
@@ -635,10 +643,10 @@ export function CreateProject() {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && !submitLock.current) { event.preventDefault(); setShowSubmitConfirmation(false); }
       if (event.key !== 'Tab' || !modal) return;
-      const buttons = Array.from(modal.querySelectorAll<HTMLButtonElement>('button:not(:disabled)'));
-      if (!buttons.length) { event.preventDefault(); return; }
-      const first = buttons[0];
-      const last = buttons[buttons.length - 1];
+      const fields = Array.from(modal.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), textarea:not(:disabled)'));
+      if (!fields.length) { event.preventDefault(); return; }
+      const first = fields[0];
+      const last = fields[fields.length - 1];
       if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
       else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
     };
@@ -1099,7 +1107,16 @@ export function CreateProject() {
     }
     if (submitLock.current || isSubmitting) return;
     if (!showSubmitConfirmation) { handleReview(e.currentTarget); return; }
-    if (!getStoredAccessToken()) { toast.error("비회원 의뢰는 휴대폰 인증 연결 후 이용할 수 있습니다."); return; }
+    if (!isLoggedIn && shouldUseMockApi) {
+      toast.error("예시 모드에서는 기존 비회원 의뢰를 조회할 수 있습니다.");
+      return;
+    }
+    const guestSession = isLoggedIn ? null : readGuestSession();
+    if (!isLoggedIn && !guestSession) {
+      setGuestPhone("");
+      toast.error("휴대폰 번호를 인증해 주세요.");
+      return;
+    }
 
     if (!currentBusinessStatus) {
       toast.error("현재 사업 상태를 선택해 주세요.");
@@ -1131,15 +1148,13 @@ export function CreateProject() {
 
     // 회원: clientInfoId 필수 검증
     const clientInfoId = Number(Cookies.get("CLIENT_INFO_ID") ?? 0);
-    if (!Number.isSafeInteger(clientInfoId) || clientInfoId <= 0) {
+    if (isLoggedIn && (!Number.isSafeInteger(clientInfoId) || clientInfoId <= 0)) {
       toast.error("기업 정보가 없습니다. 기업 정보를 먼저 등록해주세요.");
       return;
     }
 
     submitLock.current = true;
     setIsSubmitting(true);
-
-    const isLoggedIn = !!getStoredAccessToken();
 
     let payload: ReturnType<typeof buildConstructionAnnouncementPayload>;
     try {
@@ -1161,29 +1176,28 @@ export function CreateProject() {
     }
 
     try {
-      const res = await userInstance.post(
-        isLoggedIn ? "/announcements" : "/announcements/guest",
-        payload,
-      );
-      if (!res.data?.success) throw new Error(res.data?.message || "의뢰를 등록하지 못했습니다.");
-      if (res.data.success) {
-        const code = res.data.data?.announcement_code;
-        if (typeof code !== "string" || !code.trim()) {
-          toast.info("등록 응답에서 의뢰 코드를 확인하지 못했습니다. 내 의뢰 목록을 확인해 주세요.");
-          navigate("/client/projects");
-          return;
-        }
-        if (isLoggedIn) {
-          navigate(`/client/project-success/${encodeURIComponent(code)}`);
-        } else {
-          window.sessionStorage.setItem("guestLatestProjectId", code);
-          navigate("/client/project-success");
-        }
+      if (guestSession) {
+        const data = await guestAnnouncementActions.create(
+          guestSession.phoneToken, { ...guestClientInfo, contact: guestSession.phone }, payload,
+        );
+        navigate("/client/project-success", { state: { guestCode: data?.announcement_code } });
+        return;
       }
+      const res = await userInstance.post("/announcements", payload);
+      if (!res.data?.success) throw new Error(res.data?.message || "의뢰를 등록하지 못했습니다.");
+      const code = res.data.data?.announcement_code;
+      if (typeof code !== "string" || !code.trim()) {
+        toast.info("등록 응답에서 의뢰 코드를 확인하지 못했습니다. 내 의뢰 목록을 확인해 주세요.");
+        navigate("/client/projects");
+        return;
+      }
+      navigate(`/client/project-success/${encodeURIComponent(code)}`);
     } catch (error: any) {
-      const msg = error.response?.data?.message || error.message || "의뢰 등록에 실패했습니다.";
-      console.error("[Announcement] 400 error:", error.response?.data);
-      toast.error(msg);
+      if (guestSession && error instanceof GuestApiError && error.status === 401) {
+        clearGuestSession();
+        setGuestPhone("");
+      }
+      toast.error(error.response?.data?.message || error.message || "의뢰 등록에 실패했습니다.");
     } finally {
       submitLock.current = false;
       setIsSubmitting(false);
@@ -2034,7 +2048,7 @@ export function CreateProject() {
               aria-modal="true"
               aria-labelledby="submit-confirmation-title"
               aria-describedby="submit-confirmation-description"
-              className="request-confirmation w-full max-w-md rounded-2xl bg-white p-6 shadow-xl"
+              className="request-confirmation max-h-[90vh] overflow-y-auto w-full max-w-md rounded-2xl bg-white p-6 shadow-xl"
             >
               <h2 id="submit-confirmation-title" className="text-xl font-bold text-gray-900">
                 이 내용으로 의뢰를 등록할까요?
@@ -2042,6 +2056,14 @@ export function CreateProject() {
               <p id="submit-confirmation-description" className="mt-3 break-keep text-sm leading-6 text-gray-600">
                 등록하면 전문가들이 의뢰 내용을 확인하고 진단수수료를 제안할 수 있습니다.
               </p>
+              {!isLoggedIn && <div className="mt-4 space-y-4">
+                {guestPhone ? <label className="block space-y-1 text-sm">
+                  <span>인증된 연락처</span>
+                  <Input type="tel" readOnly value={formatGuestContact(guestPhone)} />
+                </label>
+                  : <GuestCreateVerification onVerified={setGuestPhone} />}
+                <GuestClientFields value={guestClientInfo} onChange={setGuestClientInfo} />
+              </div>}
               {selectedDeadline && (
                 <div className="mt-5 rounded-lg bg-blue-50 px-4 py-3">
                   <p className="text-xs font-medium text-blue-700">희망 마감 미리보기 · 저장되지 않음</p>

@@ -1,14 +1,12 @@
+import { mapJobPostDetailDtoToVM } from './expertMappers';
+import type { JobPostDetailResponseDto } from '../types/expert';
 import { apiClient } from './apiClient';
-import { parseAnnouncementDetail } from './clientAnnouncementsModel';
-import { matchSelectedJob, requireSelectedJob } from './selectedJobModel';
+import { requireSelectedJob } from './selectedJobModel';
 
 export async function getSelectedJob(code: string) {
   if (!code.trim()) throw new Error('의뢰 코드가 필요합니다.');
   const path = encodeURIComponent(code);
-  const ownBid = requireSelectedJob(await apiClient.get<unknown>(`/expert/job-posts/${path}`), code);
-  // Verify the authenticated expert's bid before reading the shared detail endpoint.
-  // A server-enforced selected-expert detail contract is requested in API-012.
-  const detail = parseAnnouncementDetail(await apiClient.get<unknown>(`/announcements/${path}`), code);
-  const selected = matchSelectedJob(detail, ownBid.id);
-  return { detail, ownBid, ...selected };
+  const job = await apiClient.get<JobPostDetailResponseDto>(`/expert/job-posts/${path}`);
+  const { finalAmount, progressStep, ...ownBid } = requireSelectedJob(job, code);
+  return { job: mapJobPostDetailDtoToVM(job), status: job.status, ownBid, finalAmount, progressStep };
 }

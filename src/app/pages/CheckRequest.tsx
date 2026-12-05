@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../components/ui/card";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
@@ -55,7 +55,10 @@ export function CheckRequest() {
   const navigate = useNavigate();
   // 공용 Input이 ref를 전달하지 않아 id로 찾아 포커스를 옮긴다.
   const focusCodeInput = () => document.getElementById("lookup-verification-code")?.focus();
-  const [selectedMethod, setSelectedMethod] = useState<LookupMethod>(null);
+  const [searchParams] = useSearchParams();
+  const [selectedMethod, setSelectedMethod] = useState<LookupMethod>(() =>
+    searchParams.get("method") === "phone" ? "phone" : null,
+  );
   const [phoneNumber, setPhoneNumber] = useState("");
   const [phoneError, setPhoneError] = useState("");
   const [verificationCode, setVerificationCode] = useState("");
@@ -179,6 +182,11 @@ export function CheckRequest() {
       setSentCode(null);
       setVerificationCode("");
       setVerificationError("");
+      const returnCode = searchParams.get("code");
+      if (returnCode) {
+        navigate(`/client/guest-request-view/${encodeURIComponent(returnCode)}`, { replace: true });
+        return;
+      }
       await loadRequests(phoneToken);
     } finally {
       setIsBusy(false);
@@ -272,7 +280,7 @@ export function CheckRequest() {
                 <CardDescription>{maskPhoneNumber(phoneDigits)} 확인 완료</CardDescription>
               ) : (
                 <CardDescription>
-                  의뢰할 때 사용한 휴대폰 번호를 입력하면 카카오톡으로 확인번호를 보내드립니다.
+                  의뢰할 때 사용한 휴대폰 번호를 입력하면 인증번호를 보내드립니다.
                 </CardDescription>
               )}
             </CardHeader>
@@ -352,7 +360,7 @@ export function CheckRequest() {
                       autoComplete="tel"
                       placeholder="휴대폰 번호를 입력해 주세요"
                       value={phoneNumber}
-                      readOnly={verificationRequested}
+                      readOnly={isBusy || verificationRequested}
                       aria-invalid={Boolean(phoneError)}
                       onChange={(event) => {
                         setPhoneNumber(formatPhoneNumber(event.target.value));
@@ -365,12 +373,12 @@ export function CheckRequest() {
 
                   {!verificationRequested ? (
                     <Button type="submit" disabled={isBusy} className="w-full bg-blue-600 hover:bg-blue-700">
-                      카카오톡으로 확인번호 받기
+                      인증번호 받기
                     </Button>
                   ) : (
                     <div className="space-y-4">
                       <div className="space-y-1 text-sm">
-                        <p className="text-blue-600">카카오톡으로 새 확인번호를 보내드렸습니다.</p>
+                        <p className="text-blue-600">입력한 휴대폰 번호로 인증번호를 보냈습니다.</p>
                         <p className={expiresIn > 0 ? "text-gray-600" : "text-red-600"}>
                           {expiresIn > 0
                             ? <>남은 시간 <span className="font-medium tabular-nums">{formatCountdown(expiresIn)}</span></>
@@ -380,7 +388,7 @@ export function CheckRequest() {
                       {sentCode?.previewCode && (
                         <p className="rounded-lg border border-dashed border-gray-300 bg-gray-50 px-3 py-2 text-sm text-gray-700">
                           예시 모드 확인번호 <span className="font-mono font-semibold tracking-widest">{sentCode.previewCode}</span>
-                          <span className="mt-0.5 block text-xs text-gray-500">실제 서비스에서는 카카오톡으로만 전달됩니다.</span>
+                          <span className="mt-0.5 block text-xs text-gray-500">실제 서비스에서는 입력한 휴대폰 번호로 전달됩니다.</span>
                         </p>
                       )}
                       <div className="space-y-2">
@@ -410,7 +418,7 @@ export function CheckRequest() {
                         disabled={isBusy || resendIn > 0}
                         onClick={handleVerificationRequest}
                       >
-                        카카오톡으로 확인번호 다시 받기{resendIn > 0 && ` (${resendIn}초 후)`}
+                        인증번호 다시 받기{resendIn > 0 && ` (${resendIn}초 후)`}
                       </Button>
                     </div>
                   )}

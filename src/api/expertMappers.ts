@@ -167,7 +167,7 @@ export function mapJobPostListItemDtoToVM(dto: JobPostListItemDto): ExpertJobLis
       dto.capital_scale ?? dto.capital ?? dto.asset_scale_label,
     ),
     bids: dto.bid_count,
-    postedDate: formatDate(dto.posted_at),
+    postedDate: formatOptionalDate(dto.posted_at) ?? "",
     deadline: formatOptionalDate(
       dto.job_post_deadline ?? dto.deadline ?? dto.due_date,
     ),
@@ -193,15 +193,16 @@ export function mapJobPostListDtoToVM(dto: JobPostListResponseDto): ExpertJobLis
 export function mapJobPostDetailDtoToVM(dto: JobPostDetailResponseDto): ExpertJobDetailVM {
   return {
     ...mapJobPostListItemDtoToVM(dto),
-    createdAt: formatDate(dto.created_at),
+    createdAt: formatOptionalDate(dto.created_at ?? dto.posted_at) ?? "",
     hasMyBid: dto.has_my_bid === true || Boolean(dto.my_bid),
     myBid: dto.my_bid ? mapMyBidSummaryDtoToVM(dto.my_bid) : undefined,
-    company: {
-      id: dto.company.id,
-      name: dto.company.name,
-      representative: dto.company.representative ?? "",
-      location: normalizeNullable(dto.company.location),
-    },
+    classification: mapEnumLabel(dto.classification ?? dto.category, announcementCategoryLabels),
+    currentLicense: normalizeNullable(dto.current_license ?? dto.held_license),
+    currentIndustryDetail: normalizeNullable(dto.current_industry_detail),
+    reason: mapEnumLabel(dto.reason ?? dto.diagnosis_reason, diagnosisReasonLabels),
+    reasonDetail: normalizeNullable(dto.diagnosis_reason_detail),
+    capital: formatCapitalScale(dto.capital),
+    assetScale: formatCapitalScale(dto.capital_scale ?? dto.asset_scale_label),
   };
 }
 
