@@ -28,11 +28,6 @@ export async function getMyBiddingDetail(code: string) {
   const list = await getMyAnnouncements();
   if (!code || !ownsAnnouncement(list, code)) throw new Error('내 의뢰 목록에서 확인되지 않는 의뢰입니다.');
   const detail = parseAnnouncementDetail(await apiClient.get<unknown>(`/announcements/${encodeURIComponent(code)}`), code);
-  const current = list.current_announcement;
-  // Before closing, only /my exposes bids. Never reuse that list after selection.
-  if (detail.progress_step === 2 && current?.announcement_code === code && current.progress_step === 2) {
-    return { ...detail, bids: current.bids ?? [] };
-  }
   return detail;
 }
 
@@ -46,5 +41,15 @@ export async function selectMyExpert(code: string, bidId: number, finalAmount: n
   }
   await apiClient.patch<unknown>(`/announcements/${encodeURIComponent(code)}/bids/${bidId}/select`, {
     body: { final_amount: finalAmount },
+  });
+}
+
+export async function cancelMyExpertSelection(code: string, bidId: number, selectionRound: number, reason: string) {
+  if (!Number.isSafeInteger(bidId) || bidId <= 0 || !Number.isSafeInteger(selectionRound) || selectionRound <= 0
+    || !reason.trim() || reason.trim().length > 500) {
+    throw new Error('선정 정보와 취소 사유를 확인해 주세요.');
+  }
+  await apiClient.patch<unknown>(`/announcements/${encodeURIComponent(code)}/bids/${bidId}/cancel-selection`, {
+    body: { selection_round: selectionRound, reason: reason.trim() },
   });
 }

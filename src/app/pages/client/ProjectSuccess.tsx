@@ -42,7 +42,7 @@ export function ProjectSuccess() {
                 </li>
                 <li className="flex items-start gap-2">
                   <span className="text-blue-600 font-bold">4.</span>
-                  <span>전문가 후보와 제안 금액을 비교할 수 있으며, 선정 확정 기능은 준비 중입니다.</span>
+                  <span>전문가와 입찰 금액을 비교한 뒤 의뢰를 마감하고 전문가를 선정할 수 있습니다.</span>
                 </li>
               </ul>
             </div>

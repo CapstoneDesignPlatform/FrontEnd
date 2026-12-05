@@ -21,6 +21,7 @@ export interface AnnouncementSummary {
   capital_scale: number | null;
   status: string;
   progress_step?: number;
+  selection_round?: number;
   progress_step_label?: string;
   bids?: AnnouncementBid[];
   selected_bid?: AnnouncementBid | null;

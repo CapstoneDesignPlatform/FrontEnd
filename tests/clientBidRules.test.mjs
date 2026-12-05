@@ -20,12 +20,17 @@ test('누락된 금액은 최저가로 취급하지 않고 모든 입찰을 보�
   assert.deepEqual([...bids].sort(compareBidAmounts).map(bid => bid.bid_amount), [1000000, 2000000, 3000000, null]);
 });
 
-test('사전 마감 없이 후보를 고를 수 있지만 취소·완료·이미 선정된 의뢰는 제외한다', async () => {
+test('마감 후에만 후보를 고르고 이미 선정된 의뢰는 제외한다', async () => {
   const { canChooseExpertCandidate } = await import('../src/api/clientBidRules.ts');
-  assert.equal(canChooseExpertCandidate({ status: 'ACTIVE', progress_step: 2 }, bid), true);
+  assert.equal(canChooseExpertCandidate({ status: 'ACTIVE', progress_step: 2 }, bid), false);
   assert.equal(canChooseExpertCandidate({ status: 'CLOSED', progress_step: 3 }, bid), true);
   for (const project of [{ status: 'CANCELLED', progress_step: 2 }, { status: 'ACTIVE', progress_step: 1 }, { status: 'CLOSED', progress_step: 4 }, { status: 'CLOSED', progress_step: 7 }]) {
     assert.equal(canChooseExpertCandidate(project, bid), false);
   }
   assert.equal(canChooseExpertCandidate({ status: 'ACTIVE', progress_step: 2 }, { ...bid, status: 'REJECTED' }), false);
+});
+
+test('3단계에 이미 선정된 입찰이 있으면 추가 선정을 막는다', () => {
+  assert.equal(canSelectExpert({ status: 'CLOSED', progress_step: 3, bids: [{ ...bid, status: 'SELECTED' }] }, { ...bid, bid_id: 2 }), false);
+  assert.equal(canSelectExpert({ status: 'CLOSED', progress_step: 3, bids: [bid] }, bid), true);
 });
