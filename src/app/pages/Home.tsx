@@ -233,17 +233,6 @@ export function Home() {
         </div>
       </section>
 
-      {/* 데모버전 - 관리인 접속 */}
-      <section className="home-demo py-8 bg-gray-100 border-t">
-        <div className="container mx-auto px-4 text-center">
-          <p className="text-sm text-gray-500 mb-3">데모 버전</p>
-          <Button asChild variant="outline" size="sm">
-            <Link to="/admin">
-              관리인 접속
-            </Link>
-          </Button>
-        </div>
-      </section>
     </div>
   );
 }

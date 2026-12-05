@@ -72,8 +72,12 @@ export const expertHttpApi: ExpertApi = {
   },
 
   async updateBid(payload) {
-    void payload;
-    throw new Error("입찰 수정 API는 아직 백엔드에서 제공되지 않습니다.");
+    const response = await apiClient.patch<CreateBidResponseDto>(
+      `/expert/job-posts/${encodeURIComponent(payload.announcementCode)}/bids`,
+      { body: { bid_amount: payload.price } },
+    );
+
+    return mapCreateBidResponseDtoToVM(response);
   },
 
   async getMyBids() {
