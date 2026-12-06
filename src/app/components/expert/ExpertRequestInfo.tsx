@@ -25,14 +25,14 @@ export function ExpertRequestInfo({ request }: { request: RequestInfo }) {
   ];
 
   return (
-    <Card>
+    <Card className="min-w-0">
       <CardHeader><CardTitle className="text-base md:text-lg">의뢰 정보</CardTitle></CardHeader>
       <CardContent>
         <dl className="grid gap-4 text-sm sm:grid-cols-2">
           {fields.filter(([, value]) => value && value !== "-").map(([label, value]) => (
             <div key={label} className="min-w-0">
               <dt className="text-slate-500">{label}</dt>
-              <dd className="mt-1 whitespace-pre-wrap break-words font-medium">{value}</dd>
+              <dd className="mt-1 whitespace-pre-wrap font-medium [overflow-wrap:anywhere]">{value}</dd>
             </div>
           ))}
         </dl>

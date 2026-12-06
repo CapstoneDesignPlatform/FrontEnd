@@ -12,6 +12,10 @@ import { useFormFields } from "../../hooks/useFormFields";
 import { useRootOutletContext } from "../../hooks/useRootOutletContext";
 import { TERMS_DATA } from "../../../data/terms";
 
+import { ApiError } from "../../../api/apiClient";
+import { useSignupPhoneVerification } from "../../hooks/useSignupPhoneVerification";
+import { SignupPhoneVerification } from "../../components/common/SignupPhoneVerification";
+
 type SignupStep = "agreements" | "account";
 type AgreementChoice = "agree" | "disagree" | null;
 type AgreementKey =
@@ -80,10 +84,12 @@ export function ExpertSignup() {
   const { isPending: isRegistering, run: submitRegistration } = useAsyncAction(
     registerExpert,
     {
-      onError: () => {
-        toast.error("회원가입에 실패했습니다.");
+      onError: (error) => {
+        if (error instanceof ApiError && error.status === 401) verification.reset();
+        toast.error(error.message);
       },
       onSuccess: ({ loginRequired, profile }) => {
+        verification.reset();
         if (loginRequired) {
           setUser(null);
           toast.success("회원가입이 완료되었습니다. 로그인 후 인증 신청을 진행해주세요.");
@@ -99,6 +105,8 @@ export function ExpertSignup() {
   );
   const { handleChange, values: formData } =
     useFormFields(initialExpertSignupForm);
+  const verification = useSignupPhoneVerification(formData.phone);
+  const changePhone: typeof handleChange = event => { verification.reset(); handleChange(event); };
   const agreementItems = useMemo(
     () => [
       {
@@ -200,12 +208,15 @@ export function ExpertSignup() {
       return;
     }
 
+    const phoneToken = verification.getToken();
+    if (!phoneToken) { toast.error("휴대폰 인증을 완료해 주세요."); return; }
     void submitRegistration({
+      phoneToken,
       companyName: formData.companyName,
       name: formData.name,
       email: formData.email,
       password: formData.password,
-      phone: formData.phone,
+      phone: formData.phone.replace(/\D/g, ""),
     });
   };
 
@@ -377,10 +388,11 @@ export function ExpertSignup() {
                       type="tel"
                       placeholder="010-0000-0000"
                       value={formData.phone}
-                      onChange={handleChange}
+                      onChange={changePhone}
                       disabled={isRegistering}
                       required
                     />
+                    <SignupPhoneVerification verification={verification} disabled={isRegistering} />
                   </div>
 
                   <div className="space-y-2 md:col-span-2">
@@ -440,7 +452,7 @@ export function ExpertSignup() {
                 </div>
 
                 <StepNavigation
-                  isNextDisabled={isRegistering}
+                  isNextDisabled={isRegistering || !verification.valid || verification.busy}
                   nextLabel={isRegistering ? "회원가입 중..." : "회원가입"}
                   nextType="submit"
                   onPrevious={handleGoToAgreementStep}

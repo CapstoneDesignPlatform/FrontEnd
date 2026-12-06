@@ -4,7 +4,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../co
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
 import { Label } from "../components/ui/label";
-import { ArrowRight, ClipboardList, LogIn, Smartphone } from "lucide-react";
+import { ArrowRight, ClipboardList, LogIn, Plus, Smartphone } from "lucide-react";
 import {
   clearGuestSession,
   GuestApiError,
@@ -287,6 +287,13 @@ export function CheckRequest() {
             <CardContent className="space-y-6">
               {isVerified ? (
                 <div className="space-y-6">
+                  <div className="rounded-xl border border-blue-100 bg-blue-50 p-4">
+                    <p className="font-semibold text-blue-950">새로운 진단이 필요하신가요?</p>
+                    <p className="mt-1 text-sm text-blue-800">인증한 번호로 의뢰를 여러 건 등록하고 각각 진행 상황을 확인할 수 있습니다.</p>
+                    <Button className="mt-3 w-full bg-blue-600 hover:bg-blue-700" onClick={() => navigate("/client/create-project/construction?mode=guest")}>
+                      <Plus className="size-4" />새 의뢰 추가하기
+                    </Button>
+                  </div>
                   {listError ? (
                     <div role="alert" className="space-y-3 rounded-lg border border-red-200 bg-red-50 px-5 py-6 text-center">
                       <p className="text-sm text-red-800">{listError}</p>

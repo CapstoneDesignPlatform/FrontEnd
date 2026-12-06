@@ -1,6 +1,8 @@
+@import './fonts.css';
 @import './tailwind.css';
 @import './theme.css';
 @import './desktop.css';
+@import './home-hero.css';
 
 /* Keep registration controls in the brand palette at every viewport size. */
 .registration-theme {

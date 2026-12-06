@@ -282,7 +282,8 @@ export function mapExpertSignupRequestToDto(
     email: payload.email,
     name: payload.name,
     password: payload.password,
-    phone: payload.phone,
+    phone: payload.phone.replace(/\D/g, ""),
+    phoneToken: payload.phoneToken,
     userType: "EXPERT",
   };
 }

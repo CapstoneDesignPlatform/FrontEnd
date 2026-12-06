@@ -1,15 +1,14 @@
-import { useCallback, useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
-import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/card';
+import { TemporaryPayment } from '../../components/common/TemporaryPayment';
+import { useCallback, useRef, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { ArrowLeft, CircleAlert, RefreshCw } from 'lucide-react';
 import { Button } from '../../components/ui/button';
-import { Input } from '../../components/ui/input';
-import { getMyBiddingDetail } from '../../../api/clientAnnouncements';
-import { canChooseExpertCandidate, compareBidAmounts } from '../../../api/clientBidRules';
-import { announcementStatus, announcementTitle, formatAmount } from '../../../api/clientAnnouncementsModel';
-import { formatBidAmountInKorean, parseBidAmount } from '../../utils/bidAmount';
+import { Badge } from '../../components/ui/badge';
+import { closeMyAnnouncement, getMyBiddingDetail, selectMyExpert } from '../../../api/clientAnnouncements';
+import { announcementStatus, announcementTitle } from '../../../api/clientAnnouncementsModel';
 import { useAsyncData } from '../../hooks/useAsyncData';
-import { SelectionCancellationNotice } from '../../components/common/SelectionCancellationNotice';
-import { BidSummary, QueryFeedback } from './AnnouncementViews';
+import { ExpertSelection } from './ExpertSelection';
+import { QueryFeedback } from './AnnouncementViews';
 
 export function BidList() {
   const { id = '' } = useParams();
@@ -17,63 +16,55 @@ export function BidList() {
 }
 
 function BiddingContent({ code }: { code: string }) {
+  const navigate = useNavigate();
   const load = useCallback(() => getMyBiddingDetail(code), [code]);
   const { data: project, error, isLoading, reload } = useAsyncData(load);
-  const [selectedId, setSelectedId] = useState<number | null>(null);
-  const [amount, setAmount] = useState('');
-  useEffect(() => {
-    setSelectedId(null);
-    setAmount('');
-  }, [project]);
+  const [saving, setSaving] = useState(false);
+  const [actionError, setActionError] = useState('');
+  const lock = useRef(false);
+  const detailPath = `/client/projects/${encodeURIComponent(code)}`;
+  const hasSelection = project?.bids.some(bid => bid.status === 'SELECTED' || bid.result === 'SELECTED') || (project?.progress_step ?? 0) >= 4;
+  const disabled = isLoading || saving || !!error;
 
-  const bids = [...(project?.bids ?? [])].sort(compareBidAmounts);
-  const selected = bids.find(bid => bid.bid_id === selectedId);
-  const parsedAmount = parseBidAmount(amount);
-  const disabled = isLoading || !!error;
+  async function update(action: () => Promise<void>, completed?: () => void) {
+    if (disabled || lock.current) return;
+    lock.current = true;
+    setSaving(true);
+    setActionError('');
+    try {
+      await action();
+      if (completed) completed();
+      else reload();
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : '요청을 처리하지 못했습니다.');
+    } finally {
+      lock.current = false;
+      setSaving(false);
+    }
+  }
 
-  return <div className="space-y-6">
-    <div className="flex flex-wrap justify-between gap-3">
-      <h1 className="text-3xl">입찰 전문가 비교</h1>
-      <div className="flex gap-2">
-        <Button variant="outline" disabled={isLoading} onClick={reload}>새로고침</Button>
-        <Button variant="outline" asChild><Link to={`/client/projects/${encodeURIComponent(code)}`}>의뢰 상세</Link></Button>
+  return <div className="registration-theme space-y-6 pb-8">
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <Link to={detailPath} className="mb-3 inline-flex items-center gap-1 text-sm text-slate-600 hover:text-primary"><ArrowLeft className="size-4" />의뢰 상세로</Link>
+        <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">{hasSelection ? '함께할 전문가' : '함께할 전문가를 선택하세요'}</h1>
+        <p className="mt-2 text-sm text-slate-600">{hasSelection ? '선정한 전문가와 의뢰를 진행하세요.' : '도착한 제안을 비교하고, 전문가와 협의한 금액으로 확정하세요.'}</p>
       </div>
+      <Button variant="outline" disabled={disabled} onClick={reload}><RefreshCw className={isLoading ? 'motion-safe:animate-spin' : ''} />새로고침</Button>
     </div>
+    {actionError && <div role="alert" className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800"><CircleAlert className="size-5 shrink-0" /><div>{actionError}<Button variant="link" onClick={reload} disabled={saving}>진행 상태 다시 조회</Button></div></div>}
     <QueryFeedback loading={isLoading} error={error} retry={reload} />
     {!isLoading && !error && project && <>
-      <Card><CardHeader><CardTitle>{announcementTitle(project)}</CardTitle><p className="text-sm text-slate-500">{announcementStatus(project)}</p></CardHeader>
-        <CardContent className="space-y-3">
-          {((project.status === 'ACTIVE' && project.progress_step === 2) || (project.status === 'CLOSED' && project.progress_step === 3)) && <>
-            <p className="text-sm">별도 마감 없이 입찰을 비교하고 전문가와 최종 금액을 선택하세요.</p>
-            <p className="text-sm text-slate-500">현재 후보 선택과 금액 확인까지 가능합니다. 선정 확정 기능은 준비 중이며 아직 저장되지 않습니다.</p>
-          </>}
-          {project.progress_step === 1 && <p>기업 정보를 완성한 후 입찰 상태를 다시 확인해 주세요.</p>}
-          {project.status !== 'CANCELLED' && (project.progress_step ?? 0) >= 4 && <p>선정된 전문가 정보를 확인할 수 있습니다.</p>}
-          {project.status === 'CANCELLED' && <p>취소된 의뢰는 전문가를 선정할 수 없습니다.</p>}
-          <SelectionCancellationNotice project={project} />
-        </CardContent>
-      </Card>
-      <div className="space-y-3">
-        <h2 className="text-xl font-semibold">{(project.progress_step ?? 0) >= 4 ? '선정 전문가' : '입찰 목록 · 낮은 금액순'}</h2>
-        {!bids.length && <p className="text-slate-500">표시할 입찰이 없습니다.</p>}
-        {bids.map((bid, index) => <Card key={bid.bid_id ?? index}><CardContent className="space-y-3 pt-6">
-          <BidSummary bids={[bid]} />
-          {canChooseExpertCandidate(project, bid) && <Button variant={selectedId === bid.bid_id ? 'default' : 'outline'} disabled={disabled} aria-pressed={selectedId === bid.bid_id} onClick={() => {
-            setSelectedId(bid.bid_id!);
-            setAmount(bid.bid_amount == null ? '' : String(bid.bid_amount));
-          }}>{selectedId === bid.bid_id ? '선정 후보로 선택됨' : '이 전문가 선택'}</Button>}
-        </CardContent></Card>)}
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-200 bg-slate-50 px-5 py-4">
+        <div className="min-w-0"><p className="font-semibold text-slate-900 [overflow-wrap:anywhere]">{announcementTitle(project)}</p><p className="mt-1 break-all text-xs text-slate-500">의뢰 코드 {code}</p></div>
+        <Badge variant="outline" className="border-slate-200 bg-white text-slate-700">{announcementStatus(project)}</Badge>
       </div>
-      {selected && canChooseExpertCandidate(project, selected) && <Card><CardHeader><CardTitle>전문가 선정 확정</CardTitle></CardHeader><CardContent className="space-y-4">
-        <p>{selected.expert_name || '선택한 전문가'} · 입찰 금액 {formatAmount(selected.bid_amount)}</p>
-        <label className="block space-y-2" htmlFor="final-amount"><span>최종 합의 금액 (원)</span>
-          <div className="flex flex-wrap items-center gap-3"><Input id="final-amount" className="max-w-sm" inputMode="numeric" value={amount} disabled={disabled} onChange={event => setAmount(event.target.value)} aria-describedby="amount-preview amount-help" /><span id="amount-preview" aria-live="polite" className="text-sm text-slate-500">{formatBidAmountInKorean(amount)}</span></div>
-        </label>
-        <p id="amount-help" className="text-sm text-slate-500">1원 이상 9,999,999,999,999원 이하의 정수를 숫자로 입력해 주세요. 입력한 금액은 선정 확정 전까지 저장되지 않습니다.</p>
-        <p className="text-sm text-slate-500">선정 확정과 이후 선정 취소 기능을 준비하고 있습니다.</p>
-        {amount && (parsedAmount === null || parsedAmount <= 0) && <p role="alert" className="text-sm text-red-600">최종 금액을 입력 범위에 맞게 확인해 주세요.</p>}
-        <Button disabled>전문가 선정 확정 · 준비 중</Button>
-      </CardContent></Card>}
+      {project.status === 'CANCELLED' && <p className="rounded-lg bg-slate-100 p-4 text-sm text-slate-600">취소된 의뢰입니다.</p>}
+      {project.progress_step === 1 && <p className="rounded-lg bg-slate-100 p-4 text-sm text-slate-600">의뢰 상세에서 기업 정보를 완성해 주세요.</p>}
+      <TemporaryPayment project={project} viewer="member" reload={reload} disabled={disabled} onBusyChange={setSaving} />
+      <ExpertSelection project={project} disabled={disabled} busy={saving} detailPath={detailPath}
+        onClose={() => void update(() => closeMyAnnouncement(code))}
+        onSelect={(bidId, finalAmount) => void update(() => selectMyExpert(code, bidId, finalAmount), () => navigate(detailPath))} />
     </>}
   </div>;
 }

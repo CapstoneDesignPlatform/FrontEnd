@@ -161,8 +161,8 @@ export function ProjectListExpert() {
           >
             <p className="font-semibold text-slate-950">알림 서비스</p>
             <p className="mt-1 leading-relaxed">
-              새로운 의뢰가 등록되면 조건에 맞는 전문가에게 빠르게 알림을 보내는
-              유료 기능입니다.
+              새로운 의뢰가 등록되면 전문가 인증이 승인된 스페셜·프리미엄 회원에게
+              가입 시 인증한 전화번호로 알림톡을 보냅니다.
             </p>
           </div>
         </div>
