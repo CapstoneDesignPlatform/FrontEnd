@@ -1,45 +1,74 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { loginAdmin, verifyAdminSession } from '../src/api/adminAuth.ts';
+import { loginAdmin, verifyAdminOtp, verifyAdminSession } from '../src/api/adminAuth.ts';
 const ok = data => Response.json({ success: true, data });
-const tokens = { role: 'ADMIN', accessToken: 'access-test', refreshToken: 'refresh-test' };
+const challenge = { status: 'SETUP_REQUIRED', name: '테스트 관리자', challengeToken: 'temporary-test', otpAuthUri: 'otpauth://totp/test?secret=TEST', expiresIn: 300, accessToken: null };
 
-test('이메일로 공통 로그인 후 발급 토큰으로 서버의 관리자 역할을 확인한다', async t => {
+test('이메일과 비밀번호로 등록용 challenge를 요청하며 관리자 세션은 생성하지 않는다', async t => {
   const urls = [];
   t.mock.method(globalThis, 'fetch', async (url, options) => {
     urls.push(url);
-    if (url.endsWith('/auth/login')) {
-      assert.deepEqual(JSON.parse(options.body), { email: 'admin@example.test', password: 'input-password' });
-      assert.equal(options.headers.Authorization, undefined);
-      return ok(tokens);
-    }
-    assert.equal(options.headers.Authorization, 'Bearer access-test');
-    return ok({ userType: 'ADMIN', name: '테스트 관리자' });
+    assert.deepEqual(JSON.parse(options.body), { email: 'admin@example.test', password: 'input-password' });
+    assert.equal(options.headers.Authorization, undefined);
+    return ok(challenge);
   });
   const result = await loginAdmin(' admin@example.test ', 'input-password', new AbortController().signal);
-  assert.equal(result.name, '테스트 관리자');
-  assert.deepEqual(urls, ['/api/auth/login', '/api/users/myInfo']);
+  assert.equal(result.status, 'SETUP_REQUIRED');
+  assert.equal(result.otpAuthUri, challenge.otpAuthUri);
+  assert.equal(result.accessToken, undefined);
+  assert.deepEqual(urls, ['/api/admin/login']);
 });
 
-test('의뢰인·전문가와 토큰 누락 응답은 관리자 로그인으로 처리하지 않는다', async t => {
-  for (const data of [{ ...tokens, role: 'CLIENT' }, { ...tokens, role: 'EXPERT' }, { ...tokens, accessToken: '' }, { ...tokens, refreshToken: undefined }]) {
+test('등록된 계정은 QR 없이 OTP 단계로 진행한다', async t => {
+  t.mock.method(globalThis, 'fetch', async () => ok({ ...challenge, status: 'OTP_REQUIRED', otpAuthUri: null }));
+  const result = await loginAdmin(' admin@example.test ', 'pw', new AbortController().signal);
+  assert.equal(result.status, 'OTP_REQUIRED');
+  assert.equal(result.otpAuthUri, undefined);
+});
+
+test('OTP 앞자리 0을 보존해 제출하고 refresh token 없이 인증을 완료한다', async t => {
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    assert.equal(url, '/api/admin/login/otp');
+    assert.deepEqual(JSON.parse(options.body), { challengeToken: 'temporary-test', code: '012345' });
+    return ok({ status: 'AUTHENTICATED', name: '관리자', accessToken: 'admin-access', expiresIn: 7200 });
+  });
+  const result = await verifyAdminOtp('temporary-test', '012345', new AbortController().signal);
+  assert.equal(result.accessToken, 'admin-access');
+  assert.equal(result.refreshToken, undefined);
+});
+
+test('잘못된 challenge 응답과 등록 QR 누락을 거절한다', async t => {
+  for (const data of [{ ...challenge, status: 'AUTHENTICATED' }, { ...challenge, challengeToken: '' }, { ...challenge, expiresIn: 0 }, { ...challenge, otpAuthUri: null }]) {
     const mock = t.mock.method(globalThis, 'fetch', async () => ok(data));
-    await assert.rejects(loginAdmin('x@example.test', 'pw', new AbortController().signal));
+    await assert.rejects(loginAdmin(' admin@example.test ', 'pw', new AbortController().signal));
     mock.mock.restore();
   }
 });
 
-test('로그인 역할이 ADMIN이어도 서버 내 정보가 다르면 관리자 진입을 거절한다', async t => {
-  t.mock.method(globalThis, 'fetch', async url => url.endsWith('/auth/login') ? ok(tokens) : ok({ userType: 'CLIENT' }));
-  await assert.rejects(loginAdmin('x@example.test', 'pw', new AbortController().signal), error => error.status === 403);
+test('미완료 OTP 응답과 access token 누락을 거절한다', async t => {
+  for (const data of [challenge, { status: 'AUTHENTICATED', accessToken: '', expiresIn: 7200 }, { status: 'AUTHENTICATED', accessToken: 'test', expiresIn: -1 }]) {
+    const mock = t.mock.method(globalThis, 'fetch', async () => ok(data));
+    await assert.rejects(verifyAdminOtp('challenge', '123456', new AbortController().signal));
+    mock.mock.restore();
+  }
 });
 
-test('인증 실패·권한 없음·서버 오류를 구분하고 잘못된 성공 응답도 거절한다', async t => {
-  for (const status of [401, 403, 500, 429]) {
+test('유효하지 않은 이메일과 OTP는 요청 전에 거절한다', async t => {
+  const mock = t.mock.method(globalThis, 'fetch', async () => { throw new Error('요청하면 안 됨'); });
+  for (const email of ['', 'admin', 'admin@', 'admin @example.test']) await assert.rejects(loginAdmin(email, 'pw', new AbortController().signal));
+  for (const code of ['12345', '1234567', 'abcdef']) await assert.rejects(verifyAdminOtp('challenge', code, new AbortController().signal));
+  assert.equal(mock.mock.callCount(), 0);
+});
+
+test('OTP 코드 오류와 만료를 재시도 안내로 전달한다', async t => {
+  for (const status of [400, 401, 403, 410, 429, 500]) {
     const mock = t.mock.method(globalThis, 'fetch', async () => new Response(null, { status }));
-    await assert.rejects(verifyAdminSession('token', new AbortController().signal), error => error.status === status);
+    await assert.rejects(verifyAdminOtp('challenge', '123456', new AbortController().signal), error => error.status === status);
     mock.mock.restore();
   }
-  t.mock.method(globalThis, 'fetch', async () => Response.json({ success: false }));
-  await assert.rejects(verifyAdminSession('token', new AbortController().signal));
+});
+
+test('세션 확인은 서버의 관리자 역할을 검증한다', async t => {
+  t.mock.method(globalThis, 'fetch', async () => ok({ userType: 'CLIENT' }));
+  await assert.rejects(verifyAdminSession('token', new AbortController().signal), error => error.status === 403);
 });
