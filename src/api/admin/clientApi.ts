@@ -27,7 +27,10 @@ export const getClientList = async () => {
 };
 
 export const getAnnouncementList = async () => {
-  const response = await userInstance.get("/admin/announcements");
+  const response = await userInstance.get<{ success: boolean; data: AdminAnnouncementSummary[] }>("/admin/announcements");
+  if (!response.data.success || !Array.isArray(response.data.data)) {
+    throw new Error("의뢰 목록 응답을 확인할 수 없습니다.");
+  }
   return response.data;
 };
 

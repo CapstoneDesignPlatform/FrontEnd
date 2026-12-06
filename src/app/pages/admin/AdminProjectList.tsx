@@ -108,7 +108,7 @@ export function AdminProjectList() {
   useEffect(() => {
     setLoading(true);
     getAnnouncementList()
-      .then((res) => setAllProjects(res.data.content.map(mapToProject)))
+      .then((res) => setAllProjects(res.data.map(mapToProject)))
       .catch(() => setError("데이터를 불러오지 못했습니다."))
       .finally(() => setLoading(false));
   }, []);

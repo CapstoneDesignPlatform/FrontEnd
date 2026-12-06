@@ -21,15 +21,59 @@ export async function verifyAdminSession(token: string, signal: AbortSignal, bas
   if (data.userType !== 'ADMIN') throw new AdminAuthError('관리자 계정만 접속할 수 있습니다.', 403);
   return { name: typeof data.name === 'string' ? data.name : '관리자' };
 }
-export async function loginAdmin(email: string, password: string, signal: AbortSignal, baseUrl = '/api') {
-  const data = await readResponse(await fetch(`${baseUrl.replace(/\/$/, '')}/auth/login`, {
+export type AdminLoginChallenge = {
+  name: string;
+  challengeToken: string;
+  expiresIn: number;
+} & ({ status: 'SETUP_REQUIRED'; otpAuthUri: string } | { status: 'OTP_REQUIRED'; otpAuthUri?: never });
+
+export interface AdminLoginResult {
+  status: 'AUTHENTICATED';
+  name: string;
+  accessToken: string;
+  expiresIn: number;
+}
+
+function validText(value: unknown): value is string {
+  return typeof value === 'string' && value.trim().length > 0;
+}
+function validExpiry(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0;
+}
+async function postAdminLogin(path: string, payload: object, signal: AbortSignal, baseUrl: string) {
+  const response = await fetch(`${baseUrl.replace(/\/$/, '')}/admin/login${path}`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'include', signal,
-    body: JSON.stringify({ email: email.trim(), password }),
-  }));
-  if (data.role !== 'ADMIN') throw new AdminAuthError('관리자 계정만 접속할 수 있습니다.', 403);
-  if (typeof data.accessToken !== 'string' || !data.accessToken.trim() || typeof data.refreshToken !== 'string' || !data.refreshToken.trim()) {
-    throw new AdminAuthError('로그인 토큰을 확인할 수 없습니다.');
+    body: JSON.stringify(payload),
+  });
+  if (response.status === 400 || response.status === 401 || response.status === 403 || response.status === 410) {
+    throw new AdminAuthError(path
+      ? '인증 코드가 올바르지 않거나 인증 시간이 만료되었습니다. 코드를 확인하거나 처음부터 다시 로그인해 주세요.'
+      : '이메일과 비밀번호를 확인해 주세요.', response.status);
   }
-  const user = await verifyAdminSession(data.accessToken, signal, baseUrl);
-  return { accessToken: data.accessToken as string, refreshToken: data.refreshToken as string, name: user.name };
+  return readResponse(response);
+}
+export async function loginAdmin(email: string, password: string, signal: AbortSignal, baseUrl = '/api'): Promise<AdminLoginChallenge> {
+  email = email.trim();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new AdminAuthError('이메일을 올바르게 입력해 주세요.');
+  const data = await postAdminLogin('', { email, password }, signal, baseUrl);
+  if (!validText(data.challengeToken) || !validExpiry(data.expiresIn)
+    || !['SETUP_REQUIRED', 'OTP_REQUIRED'].includes(data.status)) {
+    throw new AdminAuthError('서버의 OTP 인증 응답을 확인할 수 없습니다.');
+  }
+  const common = { name: validText(data.name) ? data.name : '관리자', challengeToken: data.challengeToken, expiresIn: data.expiresIn };
+  if (data.status === 'SETUP_REQUIRED') {
+    if (!validText(data.otpAuthUri) || !data.otpAuthUri.startsWith('otpauth://totp/')) {
+      throw new AdminAuthError('OTP 등록 정보를 확인할 수 없습니다. 다시 로그인해 주세요.');
+    }
+    return { ...common, status: 'SETUP_REQUIRED', otpAuthUri: data.otpAuthUri };
+  }
+  return { ...common, status: 'OTP_REQUIRED' };
+}
+export async function verifyAdminOtp(challengeToken: string, code: string, signal: AbortSignal, baseUrl = '/api'): Promise<AdminLoginResult> {
+  if (!validText(challengeToken) || !/^\d{6}$/.test(code)) throw new AdminAuthError('6자리 인증 코드를 입력해 주세요.');
+  const data = await postAdminLogin('/otp', { challengeToken, code }, signal, baseUrl);
+  if (data.status !== 'AUTHENTICATED' || !validText(data.accessToken) || !validExpiry(data.expiresIn)) {
+    throw new AdminAuthError('로그인 완료 응답을 확인할 수 없습니다.');
+  }
+  return { status: 'AUTHENTICATED', name: validText(data.name) ? data.name : '관리자', accessToken: data.accessToken, expiresIn: data.expiresIn };
 }
