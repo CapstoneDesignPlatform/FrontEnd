@@ -1,4 +1,6 @@
-import { useState, useEffect } from "react";
+import { SignupPhoneVerification } from "../components/common/SignupPhoneVerification";
+import { useSignupPhoneVerification } from "../hooks/useSignupPhoneVerification";
+import { useState, useEffect, useRef } from "react";
 import { Link, useNavigate, useOutletContext, useSearchParams } from "react-router-dom";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
@@ -133,7 +135,19 @@ export function Register() {
     }
   }, [isKakao, navigate]);
 
+  const verification = useSignupPhoneVerification(formData.phone);
+  const signupLifecycle = useRef(0);
+  useEffect(() => {
+    const generation = ++signupLifecycle.current;
+    return () => {
+      queueMicrotask(() => {
+        if (signupLifecycle.current === generation && isKakao) clearKakaoSignupToken();
+      });
+    };
+  }, [isKakao]);
+
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (e.target.name === "phone") verification.reset();
     setFormData({ ...formData, [e.target.name]: e.target.value });
     if (e.target.name === "email") setEmailError("");
   };
@@ -152,6 +166,8 @@ export function Register() {
       return;
     }
 
+    const phoneToken = userType === "expert" ? verification.getToken() : null;
+    if (userType === "expert" && !phoneToken) { toast.error("휴대폰 인증을 완료해 주세요."); return; }
     setIsLoading(true);
     setEmailError("");
     try {
@@ -160,20 +176,22 @@ export function Register() {
         name: formData.name.trim(),
         email: formData.email.trim(),
         phone,
-        ...(userType === "expert" ? { businessName: formData.businessName.trim() } : {}),
+        ...(userType === "expert" ? { businessName: formData.businessName.trim(), phoneToken: phoneToken! } : {}),
       });
+      verification.reset();
       setUser(session);
       setStep(4);
     } catch (err) {
       const status = err instanceof KakaoAuthError ? err.status : 0;
       const message = err instanceof Error ? err.message : "회원가입에 실패했습니다.";
-      if (status === 401) {
+      if (status === 401 && err instanceof KakaoAuthError && ["INVALID_TOKEN", "EXPIRED_TOKEN", "KAKAO_SIGNUP_TOKEN_INVALID"].includes(err.code ?? "")) {
         // 가입 대기 토큰이 만료됐거나 쓸 수 없다. 카카오 로그인부터 다시 해야 한다.
         clearKakaoSignupToken();
         toast.error("가입 정보가 만료되었습니다. 카카오 로그인부터 다시 진행해 주세요.", { id: "kakao-signup-expired" });
         navigate("/login", { replace: true });
         return;
       }
+      if (status === 401 && userType === "expert") verification.reset();
       if (status === 409 && message.includes("이메일")) setEmailError(message);
       toast.error(message);
     } finally {
@@ -183,7 +201,9 @@ export function Register() {
 
   // ─── 회원가입 API 연동 ───
   const handleSignupSubmit = async (isSocialSignup: boolean) => {
-    if (!userType) return;
+    if (!userType || isLoading) return;
+    const phoneToken = userType === "expert" ? verification.getToken() : null;
+    if (userType === "expert" && !phoneToken) { toast.error("휴대폰 인증을 완료해 주세요."); return; }
     setIsLoading(true);
     try {
       if (userType === "expert" && !isSocialSignup && !formData.businessName.trim()) {
@@ -195,10 +215,11 @@ export function Register() {
         userType: userType.toUpperCase() as "CLIENT" | "EXPERT",
         name: isSocialSignup ? pendingSocial?.name : formData.name,
         email: isSocialSignup ? pendingSocial?.email : formData.email,
-        phone: isSocialSignup ? "01000000000" : formData.phone,
+        phone: userType === "expert" ? formData.phone.replace(/\D/g, "") : isSocialSignup ? "01000000000" : formData.phone,
         password: isSocialSignup ? `SOCIAL_${pendingSocial?.socialId}` : formData.password,
         ...(userType === "expert"
           ? {
+              phoneToken,
               businessName:
                 formData.businessName || pendingSocial?.name || formData.name,
             }
@@ -207,6 +228,7 @@ export function Register() {
 
       const res = await userInstance.post("/auth/signup", payload);
       if (res.data.success) {
+        verification.reset();
         clearAuthTokens();
         setUser(null);
         if (isSocialSignup) sessionStorage.removeItem("pendingSocialUser");
@@ -214,6 +236,7 @@ export function Register() {
         navigate(isRequestSignup ? "/login?next=%2Fclient%2Fcompany-info" : "/", { replace: true });
       }
     } catch (err: any) {
+      if (err.response?.status === 401 && userType === "expert") verification.reset();
       toast.error(err.response?.data?.message || "회원가입에 실패했습니다.");
     } finally {
       setIsLoading(false);
@@ -225,7 +248,7 @@ export function Register() {
       toast.error("필수 약관에 동의해주세요.");
       return;
     }
-    if (isSocial) handleSignupSubmit(true);
+    if (isSocial && userType !== "expert") handleSignupSubmit(true);
     else setStep(3);
   };
 
@@ -255,12 +278,12 @@ export function Register() {
             {/* 1단계: 유형 선택 */}
             {step === 1 && (
               <div className="grid grid-cols-2 gap-4">
-                <button onClick={() => { setUserType("client"); setStep(2); }} className="p-8 border-2 rounded-xl hover:border-blue-500 hover:bg-blue-50 transition-all text-center group">
+                <button onClick={() => { verification.reset(); setUserType("client"); setStep(2); }} className="p-8 border-2 rounded-xl hover:border-blue-500 hover:bg-blue-50 transition-all text-center group">
                   <User className="h-16 w-16 mx-auto mb-4 text-gray-400 group-hover:text-primary" />
                   <h3 className="font-bold mb-1">의뢰인</h3>
                   <p className="text-xs text-gray-500">서비스를 의뢰하고 싶어요</p>
                 </button>
-                <button onClick={() => { setUserType("expert"); setStep(2); }} className="p-8 border-2 rounded-xl hover:border-blue-500 hover:bg-blue-50 transition-all text-center group">
+                <button onClick={() => { verification.reset(); setUserType("expert"); setStep(2); }} className="p-8 border-2 rounded-xl hover:border-blue-500 hover:bg-blue-50 transition-all text-center group">
                   <FileText className="h-16 w-16 mx-auto mb-4 text-gray-400 group-hover:text-primary" />
                   <h3 className="font-bold mb-1">전문가</h3>
                   <p className="text-xs text-gray-500">전문 서비스를 제공하고 싶어요</p>
@@ -322,7 +345,7 @@ export function Register() {
             )}
 
             {/* 3단계: 정보 입력 */}
-            {step === 3 && !isSocial && (
+            {step === 3 && (!isSocial || userType === "expert") && (
               <form onSubmit={(e) => { e.preventDefault(); if (isKakao) handleKakaoSignup(); else handleSignupSubmit(false); }} className="space-y-4">
 	                <div className="space-y-2">
 	                  <Label htmlFor="name">이름</Label>
@@ -349,7 +372,7 @@ export function Register() {
                 <div className="space-y-2">
                   <Label htmlFor="phone">연락처</Label>
                   <Input id="phone" name="phone" type="tel" placeholder="01012345678" value={formData.phone} onChange={handleChange} required />
-                  
+                  {userType === "expert" && <SignupPhoneVerification verification={verification} disabled={isLoading} />}
                 </div>
               {!isKakao && (
                <>
@@ -389,11 +412,11 @@ export function Register() {
                </>
               )}
               {isKakao && (
-                <p className="text-xs text-gray-500">카카오 계정으로 가입하면 비밀번호 없이 카카오 로그인으로 이용합니다.</p>
+                <div className="space-y-2"><p className="text-xs text-gray-500">카카오 계정으로 가입하면 비밀번호 없이 카카오 로그인으로 이용합니다.</p><Button type="button" variant="link" onClick={() => { verification.reset(); clearKakaoSignupToken(); navigate("/login", { replace: true }); }}>카카오 로그인부터 다시 진행</Button></div>
               )}
                 <div className="flex gap-3 pt-6">
                   <Button type="button" variant="outline" onClick={() => setStep(2)} className="flex-1">이전</Button>
-                  <Button type="submit" className="flex-1" disabled={isLoading}>{isLoading ? "가입 중..." : "가입하기"}</Button>
+                  <Button type="submit" className="flex-1" disabled={isLoading || (userType === "expert" && (!verification.valid || verification.busy))}>{isLoading ? "가입 중..." : "가입하기"}</Button>
                 </div>
               </form>
             )}

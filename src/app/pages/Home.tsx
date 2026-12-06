@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import { HomeHeroMedia } from "../components/common/HomeHeroMedia";
 import { Button } from "../components/ui/button";
 import { Card, CardDescription, CardHeader, CardTitle } from "../components/ui/card";
 import { Building2, Users, FileText, DollarSign, CheckCircle2, ArrowRight, Search } from "lucide-react";
@@ -6,81 +7,87 @@ import { Building2, Users, FileText, DollarSign, CheckCircle2, ArrowRight, Searc
 export function Home() {
   return (
     <div className="desktop-home">
-      {/* 히어로 섹션 */}
-      <section className="home-hero bg-[#34499C] text-white py-20">
-        <div className="container mx-auto px-4 text-center">
-          <h1 className="text-5xl mb-6">
-            전문가와 의뢰인을 연결하는
-            <br />
-            스마트 매칭 플랫폼
-          </h1>
-          <p className="text-xl mb-8 text-blue-100">
-            면허 취득, 실태 조사 등 전문 서비스가 필요하신가요?
-            <br />
-            투명한 입찰 시스템으로 최적의 전문가를 만나보세요.
-          </p>
-          <div className="flex items-start gap-4 justify-center">
-            <div>
-              <Button asChild size="lg" variant="secondary">
-                <Link to="/client/start">
-                  기업진단 의뢰하기
-                  <ArrowRight className="ml-2 h-5 w-5" />
-                </Link>
-              </Button>
-              <p className="mt-2 max-w-xs text-sm text-blue-100">
-                회원 또는 휴대폰 인증으로 의뢰하세요.
+      <div className="home-intro">
+        <HomeHeroMedia />
+        <div className="home-intro-content">
+          {/* 히어로 섹션 */}
+          <section className="home-hero text-white py-16">
+            <div className="container mx-auto px-4 text-center">
+              <h1 className="text-3xl leading-snug sm:text-4xl mb-6">
+                전문가와 의뢰인을 연결하는
+                <br />
+                스마트 매칭 플랫폼
+              </h1>
+              <p className="text-xl mb-8 text-blue-100">
+                면허 취득, 실태 조사 등 전문 서비스가 필요하신가요?
+                <br />
+                투명한 입찰 시스템으로 최적의 전문가를 만나보세요.
               </p>
+              <div className="flex flex-col items-center gap-4 justify-center sm:flex-row sm:items-start">
+                <div>
+                  <Button asChild size="lg" variant="secondary">
+                    <Link to="/client/start">
+                      기업진단 의뢰하기
+                      <ArrowRight className="ml-2 h-5 w-5" />
+                    </Link>
+                  </Button>
+                  <p className="mt-2 max-w-xs text-sm text-blue-100">
+                    회원 또는 휴대폰 인증으로 의뢰하세요.
+                  </p>
+                </div>
+                <Button asChild size="lg" variant="outline" className="bg-white/10 hover:bg-white/20 text-white border-white/30">
+                  <Link to="/signup/expert">전문가로 시작하기</Link>
+                </Button>
+              </div>
+              <div className="mt-6">
+                <Button asChild size="lg" variant="ghost" className="text-white hover:bg-white/10 border border-white/30">
+                  <Link to="/check-request">
+                    <Search className="mr-2 h-5 w-5" />
+                    내 의뢰 확인하기
+                  </Link>
+                </Button>
+              </div>
             </div>
-            <Button asChild size="lg" variant="outline" className="bg-white/10 hover:bg-white/20 text-white border-white/30">
-              <Link to="/signup/expert">전문가로 시작하기</Link>
-            </Button>
-          </div>
-          <div className="mt-6">
-            <Button asChild size="lg" variant="ghost" className="text-white hover:bg-white/10 border border-white/30">
-              <Link to="/check-request">
-                <Search className="mr-2 h-5 w-5" />
-                내 의뢰 확인하기
-              </Link>
-            </Button>
-          </div>
-        </div>
-      </section>
+          </section>
 
-      {/* 서비스 소개 */}
-      <section className="home-services py-16 bg-white">
-        <div className="container mx-auto px-4 ">
-          <h2 className="text-3xl text-center mb-12">서비스 분야</h2>
-          <div className="grid md:grid-cols-3 gap-6">
-            <Card>
-              <CardHeader className="pb-6">
-                <FileText className="h-12 w-12 text-blue-600 mb-4" />
-                <CardTitle>필요 면허</CardTitle>
-                <CardDescription>
-                  사업에 필요한 각종 면허 취득을 전문가에게 의뢰하세요.
-                </CardDescription>
-              </CardHeader>
-            </Card>
-            <Card>
-              <CardHeader className="pb-6">
-                <Building2 className="h-12 w-12 text-blue-600 mb-4" />
-                <CardTitle>실태 조사</CardTitle>
-                <CardDescription>
-                  기업 실태 조사와 진단을 전문가가 정확하게 수행합니다.
-                </CardDescription>
-              </CardHeader>
-            </Card>
-            <Card>
-              <CardHeader className="pb-6">
-                <Users className="h-12 w-12 text-blue-600 mb-4" />
-                <CardTitle>기타 서비스</CardTitle>
-                <CardDescription>
-                  그 외 다양한 전문 서비스를 요청하실 수 있습니다.
-                </CardDescription>
-              </CardHeader>
-            </Card>
-          </div>
+          {/* 서비스 소개 */}
+          <section className="home-services py-16 bg-white">
+            <div className="container mx-auto px-4 ">
+              <h2 className="text-3xl text-center mb-12">서비스 분야</h2>
+              <div className="grid md:grid-cols-3 gap-6">
+                <Card>
+                  <CardHeader className="pb-6">
+                    <FileText className="h-12 w-12 text-blue-600 mb-4" />
+                    <CardTitle>필요 면허</CardTitle>
+                    <CardDescription>
+                      사업에 필요한 각종 면허 취득을 전문가에게 의뢰하세요.
+                    </CardDescription>
+                  </CardHeader>
+                </Card>
+                <Card>
+                  <CardHeader className="pb-6">
+                    <Building2 className="h-12 w-12 text-blue-600 mb-4" />
+                    <CardTitle>실태 조사</CardTitle>
+                    <CardDescription>
+                      기업 실태 조사와 진단을 전문가가 정확하게 수행합니다.
+                    </CardDescription>
+                  </CardHeader>
+                </Card>
+                <Card>
+                  <CardHeader className="pb-6">
+                    <Users className="h-12 w-12 text-blue-600 mb-4" />
+                    <CardTitle>기타 서비스</CardTitle>
+                    <CardDescription>
+                      그 외 다양한 전문 서비스를 요청하실 수 있습니다.
+                    </CardDescription>
+                  </CardHeader>
+                </Card>
+              </div>
+            </div>
+          </section>
+
         </div>
-      </section>
+      </div>
 
       {/* 이용 방법 */}
       <section className="home-process py-16 bg-gray-50">

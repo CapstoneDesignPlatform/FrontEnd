@@ -1,3 +1,4 @@
+import { DeliverablesCard } from '../../components/common/DeliverablesCard';
 import { useCallback } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { getSelectedJob } from '../../../api/selectedJob';
@@ -6,7 +7,7 @@ import { ExpertRequestInfo } from '../../components/expert/ExpertRequestInfo';
 import { useAsyncData } from '../../hooks/useAsyncData';
 import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/card';
 import { Button } from '../../components/ui/button';
-import { Badge } from '../../components/ui/badge';
+import { RequestTitleCard } from '../../components/common/RequestTitleCard';
 import { RequestProgressCard } from '../../components/common/RequestProgressCard';
 
 
@@ -27,13 +28,8 @@ function SelectedJobContent({ code }: { code: string }) {
     {error && <div role="alert" className="space-y-3 rounded-lg border p-4"><p>{error.message}</p><Button variant="outline" onClick={reload}>다시 조회</Button></div>}
     {!isLoading && !error && data && <>
       <RequestProgressCard labels={clientProgressSteps} status={data.status ?? ''} progressStep={data.progressStep} />
-      <Card>
-        <CardHeader>
-          <Badge variant="outline" className="w-fit">{data.status === 'CANCELLED' ? '취소된 의뢰' : '선정된 의뢰'}</Badge>
-          <CardTitle>{data.job.title || '의뢰 정보'}</CardTitle>
-          {data.job.createdAt && <p className="text-sm text-slate-500">등록일 {data.job.createdAt}</p>}
-        </CardHeader>
-      </Card>
+      {data.status !== "CANCELLED" && <DeliverablesCard code={code} viewer="expert" step={data.progressStep ?? 0} reload={reload} />}
+      <RequestTitleCard status={data.status === 'CANCELLED' ? '취소된 의뢰' : '선정된 의뢰'} title={data.job.title || '의뢰 정보'} code={data.job.announcementCode} registeredAt={data.job.createdAt} />
       <ExpertRequestInfo request={data.job} />
       <Card><CardHeader><CardTitle>입찰 및 낙찰 정보</CardTitle></CardHeader><CardContent><dl className="grid gap-4 sm:grid-cols-3">
         <Field label="입찰 일시" value={data.ownBid.submittedAt?.replace('T', ' ')} />

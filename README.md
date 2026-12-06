@@ -32,6 +32,31 @@ npm run dev
 
 개발 서버 주소는 터미널에서 확인할 수 있습니다. 기본 주소는 `http://localhost:5173`이며, 포트가 사용 중이면 달라질 수 있습니다.
 
+### sub 브랜치와 배너·폰트 파일 공유
+
+현재 화면 작업은 `sub` 브랜치에 반영합니다. 처음 내려받을 때는 다음과 같이 실행합니다.
+
+```bash
+git clone --branch sub https://github.com/CapstoneDesignPlatform/FrontEnd.git
+cd FrontEnd
+npm ci
+npm run dev
+```
+
+이미 저장소가 있다면 작업 내용을 보관한 상태에서 `git switch sub`, `git pull --ff-only origin sub`로 갱신한 뒤 실행하세요.
+
+배너 영상·포스터·Pretendard 웹폰트는 일반 Git 파일로 저장소에 포함됩니다. 별도 파일 전송이나 Git LFS 설치가 필요하지 않습니다.
+
+| 저장소 파일 | 브라우저 요청 경로 |
+| --- | --- |
+| `public/videos/hero-bokeh.mp4` | `/videos/hero-bokeh.mp4` |
+| `public/videos/hero-bokeh-poster.webp` | `/videos/hero-bokeh-poster.webp` |
+| `public/fonts/pretendard/PretendardVariable.v1.3.9.woff2` | `/fonts/pretendard/PretendardVariable.v1.3.9.woff2` |
+
+Vite는 `public/` 파일을 개발 서버에서 위 URL로 제공하고, 빌드 시 `dist/`에 복사합니다. 따라서 각 팀원의 PC에 저장소를 둔 폴더가 달라도 같은 영상이 표시됩니다. 파일명과 대소문자는 유지하세요. 기본 배포 경로는 사이트 루트(`/`)입니다.
+
+영상은 상단 메뉴 아래 첫 화면에 무음 반복 재생됩니다. 시스템의 동작 줄이기 설정이 켜져 있거나 자동 재생이 제한되면 포스터를 표시합니다. 저작물 출처와 라이선스는 [ATTRIBUTIONS.md](./ATTRIBUTIONS.md)를 확인하세요.
+
 ### 실행 명령
 
 | 명령 | 설명 |

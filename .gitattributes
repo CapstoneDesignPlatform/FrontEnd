@@ -1,0 +1,4 @@
+# Keep shared media byte-for-byte identical on Windows, macOS and Linux.
+public/videos/*.mp4 binary
+public/videos/*.webp binary
+public/fonts/**/*.woff2 binary

@@ -1,5 +1,9 @@
 export interface AnnouncementBid {
   bid_id?: number;
+  /** 전문가 프로필 ID. 사용자 ID와 구분한다. */
+  expert_id?: number | null;
+  /** 공개 전문가 상세 API에 사용하는 users.id. 프로필 ID와 구분한다. */
+  expert_user_id?: number;
   expert_name: string | null;
   business_name: string | null;
   bid_amount: number | null;
@@ -32,6 +36,8 @@ export interface MyAnnouncements {
 }
 
 export interface AnnouncementDetail extends Omit<AnnouncementSummary, 'id'> {
+  service_completion_note?: string | null;
+  service_completed_at?: string | null;
   announcement_code: string;
   selection_round?: number;
   current_industry: string | null;
@@ -56,13 +62,13 @@ export interface AnnouncementDetail extends Omit<AnnouncementSummary, 'id'> {
 
 const steps = ['필요 정보 등록', '입찰 검토', '전문가 선택', '진단시작', '협회 경유', '작성 완료 및 발송', '수령'];
 export const progressSteps = steps;
-export const clientProgressSteps = ['필요 정보 등록', '입찰 검토', '전문가 선택', '진단시작', '진단완료 및 자료전달', '수령 확인'];
+export const clientProgressSteps = ['필요 정보 등록', '입찰 검토', '전문가 선정', '진단 시작', '서비스 수행', '결과물 수령'];
 
 export function announcementStatus(project: Pick<AnnouncementSummary, 'status' | 'progress_step'>) {
   if (project.status === 'CANCELLED') return '취소';
   if (!['ACTIVE', 'CLOSED'].includes(project.status)) return '상태 확인 필요';
-  if (project.progress_step === 7) return '완료';
-  if (project.progress_step !== undefined && project.progress_step >= 4 && project.progress_step <= 6) return '진행 중';
+  if (project.progress_step === 6 || project.progress_step === 7) return '완료';
+  if (project.progress_step !== undefined && project.progress_step >= 4 && project.progress_step <= 5) return '진행 중';
   if (project.progress_step === 3) return '전문가 선택';
   return project.status === 'ACTIVE' ? '입찰 중' : '마감';
 }
@@ -83,6 +89,8 @@ function nullableText(value: unknown) {
 }
 function validBid(value: unknown) {
   return record(value)
+    && (value.expert_user_id === undefined || (typeof value.expert_user_id === 'number' && Number.isSafeInteger(value.expert_user_id) && value.expert_user_id > 0))
+    && (value.expert_id == null || (typeof value.expert_id === 'number' && Number.isSafeInteger(value.expert_id) && value.expert_id > 0))
     && ['expert_name', 'business_name', 'phone', 'email', 'status', 'result'].every(key => nullableText(value[key]))
     && ['bid_amount', 'final_amount'].every(key => value[key] === null || (typeof value[key] === 'number' && Number.isFinite(value[key])));
 }

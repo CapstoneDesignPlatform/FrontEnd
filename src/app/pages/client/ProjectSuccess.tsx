@@ -1,14 +1,14 @@
 import { useLocation, useNavigate } from "react-router-dom";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../../components/ui/card";
 import { Button } from "../../components/ui/button";
-import { CheckCircle2, ClipboardList, Home } from "lucide-react";
+import { CheckCircle2, ClipboardList, Home, Plus } from "lucide-react";
 
 import { getStoredAccessToken } from "../../../api/authTokens";
 
 export function ProjectSuccess() {
   const navigate = useNavigate();
   const guestCode = useLocation().state?.guestCode;
-  const isLoggedIn = !!getStoredAccessToken();
+  const isLoggedIn = !guestCode && !!getStoredAccessToken();
 
   return (
     <div className="desktop-success container mx-auto px-4 py-12 flex items-center justify-center min-h-[calc(100vh-200px)]">
@@ -61,6 +61,14 @@ export function ProjectSuccess() {
               >
                 회원가입 하러 가기
               </Button>
+            </div>}
+
+            {guestCode && <div className="space-y-3 rounded-lg border border-blue-100 bg-blue-50 p-4">
+              <p className="text-sm text-blue-900">추가 의뢰도 같은 인증 번호로 등록할 수 있습니다.</p>
+              <div className="flex flex-wrap justify-center gap-2">
+                <Button variant="outline" onClick={() => navigate("/check-request?method=phone")}><ClipboardList />비회원 의뢰 전체 보기</Button>
+                <Button onClick={() => navigate("/client/create-project/construction?mode=guest")}><Plus />새 의뢰 추가하기</Button>
+              </div>
             </div>}
 
             <div className="success-actions grid gap-3 pt-4 sm:grid-cols-2">

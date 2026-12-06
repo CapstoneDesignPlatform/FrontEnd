@@ -1,0 +1,98 @@
+/* One fixed backdrop for the introduction; opaque sections scroll over it. */
+.desktop-home {
+  position: relative;
+  isolation: isolate;
+  display: block;
+  background: transparent;
+}
+
+.home-intro {
+  position: relative;
+  --home-header-height: 69px;
+}
+
+.home-intro-content {
+  position: relative;
+  z-index: 1;
+  min-height: calc(100svh - var(--home-header-height));
+  color: #fff;
+}
+
+.home-hero-media {
+  position: fixed;
+  top: var(--home-header-height);
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 0;
+  background: #101d3b;
+  pointer-events: none;
+}
+
+.home-hero-media[data-visible="false"] { visibility: hidden; }
+
+.home-hero-poster,
+.home-hero-video,
+.home-hero-shade {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.home-hero-poster,
+.home-hero-video { object-fit: cover; object-position: center; }
+.home-hero-shade { background: linear-gradient(110deg, rgb(6 15 36 / 82%), rgb(12 24 50 / 65%)); }
+
+.desktop-home .home-hero {
+  grid-column: auto;
+  grid-row: auto;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  border-radius: 0;
+  background: transparent;
+  color: #fff;
+}
+
+.home-hero > .container { min-width: 0; }
+
+.desktop-home .home-services {
+  grid-column: auto;
+  grid-row: auto;
+  min-width: 0;
+  background: transparent;
+  color: #fff;
+}
+
+.home-services [data-slot="card"] { border-color: rgb(255 255 255 / 25%); background: rgb(8 20 45 / 35%); color: #fff; }
+.home-services [data-slot="card-description"],
+.home-services svg,
+.home-hero > .container > p,
+.home-hero .flex p { color: #e2e8f8; }
+
+.desktop-home > section { position: relative; z-index: 2; }
+
+@media (min-width: 1024px) {
+  .home-intro-content {
+    display: grid;
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+    align-items: center;
+    max-width: 1248px;
+    margin-inline: auto;
+    padding: 64px 32px;
+  }
+
+  .desktop-home .home-hero { padding: 0 40px 0 0; }
+  .desktop-home .home-services { padding: 0 0 0 40px; border-color: rgb(255 255 255 / 25%); }
+  .home-services [data-slot="card"] { background: transparent; }
+  .home-services [data-slot="card-description"],
+  .home-services svg,
+  .home-hero > .container > p,
+  .home-hero .flex p { color: #e2e8f8; }
+  .home-hero a[href="/client/start"] { background: #fff; color: #263b88; }
+  .home-hero a[href="/client/start"]:hover { background: #eaf0fb; }
+  .home-hero a[href="/signup/expert"] { background: rgb(255 255 255 / 10%); border-color: rgb(255 255 255 / 45%); color: #fff; }
+  .home-hero a[href="/signup/expert"]:hover { background: rgb(255 255 255 / 20%); }
+  .home-hero a[href="/check-request"] { color: #fff; }
+}

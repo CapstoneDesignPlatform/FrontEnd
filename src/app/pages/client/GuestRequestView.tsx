@@ -1,7 +1,8 @@
+import { DeliverablesCard } from '../../components/common/DeliverablesCard';
 import { clientProgressSteps } from "../../../api/clientAnnouncementsModel";
 import { useCallback, useState } from "react";
 import { Link, Navigate, useParams } from "react-router-dom";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Plus } from "lucide-react";
 
 import {
   announcementStatus,
@@ -15,7 +16,7 @@ import {
   readGuestSession,
 } from "../../../api/guestLookup";
 import { RequestProgressCard } from "../../components/common/RequestProgressCard";
-import { Badge } from "../../components/ui/badge";
+import { RequestTitleCard } from "../../components/common/RequestTitleCard";
 import { Button } from "../../components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "../../components/ui/card";
 import { useAsyncData } from "../../hooks/useAsyncData";
@@ -58,7 +59,10 @@ function GuestRequestContent({ code }: { code: string }) {
       </Link>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-3xl">비회원 의뢰 조회</h1>
-        <Button variant="outline" onClick={reload} disabled={isLoading || isUpdating}>새로고침</Button>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" onClick={reload} disabled={isLoading || isUpdating}>새로고침</Button>
+          <Button asChild><Link to="/client/create-project/construction?mode=guest"><Plus className="size-4" />새 의뢰 추가</Link></Button>
+        </div>
       </div>
 
       {isLoading && <p role="status" className="py-8 text-slate-500">의뢰 정보를 불러오는 중입니다.</p>}
@@ -84,15 +88,16 @@ function GuestRequestContent({ code }: { code: string }) {
       {!isLoading && !error && project && (
         <>
           <RequestProgressCard labels={clientProgressSteps} status={project.status} progressStep={project.progress_step} />
-          <Card>
+          {shouldUseMockApi && (project.progress_step ?? 0) >= 3 ? <Card>
             <CardHeader>
-              <Badge variant="outline" className="w-fit">{announcementStatus(project)}</Badge>
-              <CardTitle className="leading-relaxed">{announcementTitle(project)}</CardTitle>
-              <p className="break-all text-sm text-slate-500">
-                의뢰 코드: {project.announcement_code} · 등록일: {project.registered_at}
-              </p>
+              <CardTitle>전문가 제안</CardTitle>
             </CardHeader>
-          </Card>
+            <CardContent>
+              <BidSummary progressStep={project.progress_step} bids={project.bids} />
+            </CardContent>
+          </Card> : <GuestRequestActions project={project} reload={reload} onBusyChange={setIsUpdating} />}
+      {project.status !== "CANCELLED" && <DeliverablesCard code={code} viewer="guest" step={project.progress_step ?? 0} completionNote={project.service_completion_note} completedAt={project.service_completed_at} reload={reload} />}
+          <RequestTitleCard status={announcementStatus(project)} title={announcementTitle(project)} code={project.announcement_code} registeredAt={project.registered_at} />
           <div className="grid gap-6 lg:grid-cols-2">
             <InfoCard
               title="의뢰 정보"
@@ -121,14 +126,7 @@ function GuestRequestContent({ code }: { code: string }) {
               ]}
             />
           </div>
-          {shouldUseMockApi ? <Card>
-            <CardHeader>
-              <CardTitle>전문가 제안</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <BidSummary bids={project.bids} />
-            </CardContent>
-          </Card> : <GuestRequestActions project={project} reload={reload} onBusyChange={setIsUpdating} />}
+
         </>
       )}
     </div>

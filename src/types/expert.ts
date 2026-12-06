@@ -223,6 +223,7 @@ export interface ExpertSignupRequestDto {
   password: string;
   phone: string;
   businessName: string;
+  phoneToken: string;
 }
 
 export interface ExpertSignupResponseDto {
@@ -339,6 +340,7 @@ export interface ExpertSignupRequest {
   email: string;
   password: string;
   phone: string;
+  phoneToken: string;
 }
 
 export interface ExpertSignupResultVM {

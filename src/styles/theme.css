@@ -79,6 +79,7 @@
 }
 
 @theme inline {
+  --font-sans: 'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, system-ui, 'Segoe UI', sans-serif;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -126,6 +127,7 @@
 
   body {
     @apply bg-background text-foreground;
+    font-weight: var(--font-weight-normal);
   }
 
   /**
@@ -135,29 +137,30 @@
 
   html {
     font-size: var(--font-size);
+    font-family: var(--font-sans);
   }
 
   h1 {
     font-size: var(--text-2xl);
-    font-weight: var(--font-weight-medium);
+    font-weight: var(--font-weight-semibold, 600);
     line-height: 1.5;
   }
 
   h2 {
     font-size: var(--text-xl);
-    font-weight: var(--font-weight-medium);
+    font-weight: var(--font-weight-semibold, 600);
     line-height: 1.5;
   }
 
   h3 {
     font-size: var(--text-lg);
-    font-weight: var(--font-weight-medium);
+    font-weight: var(--font-weight-semibold, 600);
     line-height: 1.5;
   }
 
   h4 {
     font-size: var(--text-base);
-    font-weight: var(--font-weight-medium);
+    font-weight: var(--font-weight-semibold, 600);
     line-height: 1.5;
   }
 
@@ -171,6 +174,10 @@
     font-size: var(--text-base);
     font-weight: var(--font-weight-medium);
     line-height: 1.5;
+  }
+
+  nav {
+    font-weight: var(--font-weight-medium);
   }
 
   input {

@@ -31,7 +31,10 @@ export async function getMyBiddingDetail(code: string) {
   const current = list.current_announcement;
   // Before closing, only /my exposes bids. Never reuse that list after selection.
   if (detail.progress_step === 2 && current?.announcement_code === code && current.progress_step === 2) {
-    return { ...detail, bids: current.bids ?? [] };
+    return { ...detail, bids: (current.bids ?? []).map(bid => {
+      const detailBid = detail.bids.find(item => item.bid_id !== undefined && item.bid_id === bid.bid_id);
+      return { ...bid, expert_id: detailBid?.expert_id ?? bid.expert_id, expert_user_id: detailBid?.expert_user_id ?? bid.expert_user_id };
+    }) };
   }
   return detail;
 }

@@ -61,7 +61,7 @@ export function ClientStart() {
               <p className="text-sm text-gray-600">인증 후 해당 번호로 등록한 의뢰와 전문가 제안을 확인할 수 있습니다.</p>
               <div className="mt-auto space-y-3 pt-4">
                 {!isLoggedIn && !shouldUseMockApi && <Button asChild className="w-full">
-                  <Link to="/client/create-project/construction">비회원으로 의뢰하기</Link>
+                  <Link to="/client/create-project/construction?mode=guest">비회원으로 의뢰하기</Link>
                 </Button>}
                 <Button asChild variant="outline" className="w-full">
                   <Link to="/check-request?method=phone">비회원 의뢰 확인하기</Link>

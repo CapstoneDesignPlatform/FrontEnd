@@ -56,7 +56,7 @@ export function ProjectDetailExpert() {
     <div className="space-y-4 md:space-y-6">
       {/* 헤더 */}
       <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
-        <div className="flex-1">
+        <div className="min-w-0 flex-1">
           <div className="mb-2 flex flex-wrap items-center gap-1.5 md:mb-3 md:gap-2">
             <Badge
               variant="outline"
@@ -77,12 +77,13 @@ export function ProjectDetailExpert() {
               {bidStatus}
             </Badge>
           </div>
-          <h1 className="mb-1.5 break-keep text-xl font-semibold leading-snug text-slate-950 md:mb-2 md:text-3xl md:font-normal">
+          <h1 className="mb-1.5 min-w-0 whitespace-normal text-xl [overflow-wrap:anywhere] font-semibold leading-snug text-slate-950 md:mb-2 md:text-3xl md:font-normal">
             {project.title}
           </h1>
-          <p className="text-xs text-gray-600 md:text-base">
-            등록일: {project.createdAt}
-          </p>
+          <div className="flex min-w-0 flex-col gap-1 text-xs leading-relaxed text-gray-600 sm:flex-row sm:flex-wrap sm:gap-x-6 md:text-base">
+            <p className="min-w-0 [overflow-wrap:anywhere]">의뢰 코드: {project.announcementCode}</p>
+            <p className="min-w-0 [overflow-wrap:anywhere]">등록일: {project.createdAt}</p>
+          </div>
         </div>
         <div className="flex w-full gap-2 md:w-auto">
           <Button asChild variant="outline" className="h-8 px-3 text-xs md:h-9 md:text-sm">
@@ -109,7 +110,7 @@ export function ProjectDetailExpert() {
       </div>
 
       <div className="grid gap-3 md:gap-6 lg:grid-cols-3">
-        <div className="lg:col-span-2">
+        <div className="min-w-0 lg:col-span-2">
           <ExpertRequestInfo request={project} />
         </div>
 

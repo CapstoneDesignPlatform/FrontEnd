@@ -11,7 +11,8 @@ import { clearAuthTokens, getStoredAccessToken, persistAuthTokens } from "./auth
 import { userInstance } from "./instance";
 
 const PENDING_LOGIN_KEY = "jindanmatch.kakaoLogin.pending";
-const SIGNUP_TOKEN_KEY = "jindanmatch.kakaoSignup.token";
+let pendingSignupToken: string | null = null;
+let pendingSignupExpiresAt = 0;
 
 export type KakaoUserRole = "client" | "expert";
 
@@ -34,15 +35,18 @@ export interface KakaoSignupInput {
   phone: string;
   /** 전문가일 때만 필수. */
   businessName?: string;
+  phoneToken?: string;
 }
 
 /** 서버가 거절한 요청. status는 HTTP 상태, 응답을 받지 못했으면 0이다. */
 export class KakaoAuthError extends Error {
   status: number;
+  code?: string;
 
-  constructor(message: string, status = 0) {
+  constructor(message: string, status = 0, code?: string) {
     super(message);
     this.status = status;
+    this.code = code;
   }
 }
 
@@ -57,6 +61,7 @@ function toKakaoAuthError(error: unknown, fallback: string) {
           ? fallback
           : "서버에 연결하지 못했습니다. 네트워크 상태를 확인해 주세요.",
       error.response?.status ?? 0,
+      error.response?.data?.code,
     );
   }
   return new KakaoAuthError(fallback);
@@ -145,7 +150,8 @@ async function resolveCallback(query: {
     }
 
     if (data.registered === false && typeof data.signupToken === "string" && data.signupToken) {
-      window.sessionStorage.setItem(SIGNUP_TOKEN_KEY, data.signupToken);
+      pendingSignupToken = data.signupToken;
+      pendingSignupExpiresAt = Date.now() + 600_000;
       return { status: "signup-required" };
     }
     return {
@@ -178,17 +184,18 @@ export function completeKakaoLogin(query: {
 
 /** 신규 회원일 때 받은 가입 대기 토큰. 10분 동안만 유효하다. */
 export function readKakaoSignupToken() {
-  return window.sessionStorage.getItem(SIGNUP_TOKEN_KEY);
+  return Date.now() < pendingSignupExpiresAt ? pendingSignupToken : null;
 }
 
 export function clearKakaoSignupToken() {
-  window.sessionStorage.removeItem(SIGNUP_TOKEN_KEY);
+  pendingSignupToken = null;
+  pendingSignupExpiresAt = 0;
 }
 
 /** 카카오 계정으로 가입한다. 가입과 동시에 로그인 상태가 된다. */
 export async function signupWithKakao(input: KakaoSignupInput): Promise<KakaoSession> {
   const signupToken = readKakaoSignupToken();
-  if (!signupToken) throw new KakaoAuthError("가입 정보가 만료되었습니다. 카카오 로그인부터 다시 진행해 주세요.", 401);
+  if (!signupToken) throw new KakaoAuthError("가입 정보가 만료되었습니다. 카카오 로그인부터 다시 진행해 주세요.", 401, "KAKAO_SIGNUP_TOKEN_INVALID");
 
   try {
     const response = await userInstance.post("auth/kakao/signup", { signupToken, ...input });

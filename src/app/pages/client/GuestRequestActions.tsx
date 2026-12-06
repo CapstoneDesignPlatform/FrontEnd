@@ -1,7 +1,7 @@
 import { useRef, useState, type FormEvent } from "react";
+import { ClipboardCheck } from "lucide-react";
 import { toast } from "sonner";
-import { canSelectExpert } from "../../../api/clientBidRules";
-import { type AnnouncementDetail, type AnnouncementBid } from "../../../api/clientAnnouncementsModel";
+import { type AnnouncementDetail } from "../../../api/clientAnnouncementsModel";
 import { clearGuestSession, GuestApiError, guestAnnouncementActions, readGuestSession } from "../../../api/guestLookup";
 import { Button } from "../../components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "../../components/ui/card";
@@ -9,7 +9,8 @@ import { Input } from "../../components/ui/input";
 import { Textarea } from "../../components/ui/textarea";
 import { formatGuestContact } from "../../utils/phoneVerification";
 import { GuestClientFields } from "./GuestClientFields";
-import { BidSummary } from "./AnnouncementViews";
+import { TemporaryPayment } from "../../components/common/TemporaryPayment";
+import { ExpertSelection } from "./ExpertSelection";
 
 export function GuestRequestActions({ project, reload, onBusyChange }: {
   project: AnnouncementDetail;
@@ -19,8 +20,6 @@ export function GuestRequestActions({ project, reload, onBusyChange }: {
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
-  const [candidate, setCandidate] = useState<AnnouncementBid | null>(null);
-  const [amount, setAmount] = useState("");
   const [cancelBid, setCancelBid] = useState<number | null>(null);
   const [reason, setReason] = useState("");
   const info = project.client_info;
@@ -36,9 +35,7 @@ export function GuestRequestActions({ project, reload, onBusyChange }: {
   });
   const code = project.announcement_code;
   const round = project.selection_round;
-  const canStart = project.status === "ACTIVE" && project.progress_step === 2;
-  const finalAmount = Number(amount);
-  const validAmount = /^\d+$/.test(amount) && Number.isSafeInteger(finalAmount) && finalAmount > 0;
+  const preparing = (project.progress_step ?? 0) < 3;
 
   async function run(action: (token: string, phone: string) => Promise<unknown>, message: string) {
     if (lock.current) return;
@@ -59,6 +56,7 @@ export function GuestRequestActions({ project, reload, onBusyChange }: {
         clearGuestSession();
         reload();
       }
+      if (error instanceof GuestApiError && error.status === 409) reload();
       toast.error(error instanceof Error ? error.message : "요청을 처리하지 못했습니다.");
     } finally {
       lock.current = false;
@@ -75,8 +73,15 @@ export function GuestRequestActions({ project, reload, onBusyChange }: {
   }
 
   return <>
-    {project.status !== "CANCELLED" && <Card>
-      <CardHeader><CardTitle>기업 정보 관리</CardTitle></CardHeader>
+    <TemporaryPayment project={project} viewer="guest" reload={reload} disabled={busy || editing} onBusyChange={value => { setBusy(value); onBusyChange(value); }} />
+    {(project.progress_step ?? 0) >= 2 && <ExpertSelection project={project} disabled={busy || editing} busy={busy}
+      onClose={() => void run((token) => guestAnnouncementActions.close(token, code), "공고를 마감했습니다. 전문가를 선정해 주세요.")}
+      onSelect={(bidId, finalAmount) => void run((token) => guestAnnouncementActions.select(token, code, bidId, finalAmount), "전문가를 선정했습니다.")} />}
+    {project.status !== "CANCELLED" && preparing && <Card className="registration-theme border-blue-100">
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2"><ClipboardCheck className="size-5 text-primary" />기업 프로필 확인</CardTitle>
+        <p className="text-sm text-slate-600">공고에 사용할 기업 정보를 확인하고 수정해 주세요.</p>
+      </CardHeader>
       <CardContent>
         {editing ? <form className="space-y-4" onSubmit={saveCompany}>
           <fieldset disabled={busy} className="space-y-4">
@@ -90,57 +95,19 @@ export function GuestRequestActions({ project, reload, onBusyChange }: {
         </form> : <Button variant="outline" disabled={busy} onClick={() => setEditing(true)}>기업 정보 수정</Button>}
       </CardContent>
     </Card>}
-    {canStart ? <div className="flex justify-end">
-      <Button type="button" disabled={busy || editing} onClick={() => {
-        void run((token) => guestAnnouncementActions.close(token, code), "전문가 선정 단계로 이동했습니다.");
-      }}>의뢰 시작</Button>
-    </div> : <Card>
-      <CardHeader><CardTitle>전문가 제안</CardTitle></CardHeader>
-      <CardContent className="space-y-4">
-        {project.bids.length === 0 && <BidSummary bids={[]} />}
-        {project.bids.map((bid, index) => {
-          const bidId = bid.bid_id;
-          const canCancel = project.status === "CLOSED" && project.progress_step === 4 &&
-            bid.status === "SELECTED" && bidId !== undefined && Number.isSafeInteger(bidId) && bidId > 0 &&
-            round !== undefined && Number.isSafeInteger(round) && round > 0;
-          return <div key={bidId ?? index} className="space-y-2">
-            <BidSummary bids={[bid]} />
-            {canSelectExpert(project, bid) && <Button variant="outline" disabled={busy} onClick={() => {
-              setCandidate(bid);
-              setAmount(String(bid.bid_amount ?? ""));
-              setCancelBid(null);
-            }}>이 전문가 선택</Button>}
-            {canCancel && <Button variant="outline" disabled={busy} onClick={() => {
-              setCancelBid(bidId);
-              setReason("");
-              setCandidate(null);
-            }}>전문가 선정 취소</Button>}
-          </div>;
-        })}
-        {candidate?.bid_id !== undefined && <form className="space-y-2" onSubmit={(event) => {
-          event.preventDefault();
-          const bidId = candidate.bid_id;
-          if (bidId !== undefined && validAmount) {
-            void run((token) => guestAnnouncementActions.select(token, code, bidId, finalAmount), "전문가를 선정했습니다.");
-          }
-        }}>
-          <label className="block text-sm">{candidate.expert_name || "선택한 전문가"}의 최종 금액(원)
-            <Input inputMode="numeric" value={amount} disabled={busy} onChange={(event) => setAmount(event.target.value)} />
-          </label>
-          <Button type="submit" disabled={busy || !validAmount}>선정 확정</Button>
-        </form>}
-        {cancelBid !== null && round !== undefined && <form className="space-y-2" onSubmit={(event) => {
-          event.preventDefault();
-          if (reason.trim()) {
-            void run((token) => guestAnnouncementActions.cancelSelection(token, code, cancelBid, round, reason.trim()), "전문가 선정을 취소했습니다.");
-          }
-        }}>
-          <label className="block text-sm">선정 취소 사유
-            <Textarea value={reason} disabled={busy} onChange={(event) => setReason(event.target.value)} required />
-          </label>
-          <Button type="submit" disabled={busy || !reason.trim()}>선정 취소 확정</Button>
-        </form>}
-      </CardContent>
-    </Card>}
+
+    {project.status === "CLOSED" && project.progress_step === 4 && round !== undefined && Number.isSafeInteger(round) && round > 0 &&
+      project.bids.filter(bid => bid.status === "SELECTED" && bid.bid_id !== undefined && Number.isSafeInteger(bid.bid_id) && bid.bid_id > 0).map(bid =>
+        <Card key={bid.bid_id}><CardContent className="space-y-3 pt-6">
+          <Button variant="outline" disabled={busy || editing} onClick={() => { setCancelBid(bid.bid_id!); setReason(""); }}>전문가 선정 취소</Button>
+          {cancelBid === bid.bid_id && <form className="space-y-2" onSubmit={event => {
+            event.preventDefault();
+            if (reason.trim()) void run(token => guestAnnouncementActions.cancelSelection(token, code, cancelBid, round, reason.trim()), "전문가 선정을 취소했습니다.");
+          }}>
+            <label className="block text-sm">선정 취소 사유<Textarea value={reason} disabled={busy} onChange={event => setReason(event.target.value)} required /></label>
+            <div className="flex gap-2"><Button type="submit" disabled={busy || !reason.trim()}>선정 취소 확정</Button><Button type="button" variant="outline" disabled={busy} onClick={() => setCancelBid(null)}>닫기</Button></div>
+          </form>}
+        </CardContent></Card>)}
+
   </>;
 }

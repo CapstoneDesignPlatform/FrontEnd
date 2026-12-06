@@ -1,0 +1,561 @@
+{
+  "description": "각 예시는 독립적입니다. 파일 등록과 교체 요청의 body는 multipart 파트를 JSON으로 표현했습니다. 다운로드 응답의 body는 실제 파일 바이트입니다. 여러 파일 등록 시 files와 types를 같은 순서로 반복합니다. 수령 후에도 의뢰인의 목록 조회와 다운로드 경로는 같습니다.",
+  "examples": [
+    {
+      "step": 3,
+      "request": {
+        "method": "PATCH",
+        "url": "/api/announcements/A123456/bids/17/select",
+        "headers": {
+          "Authorization": "Bearer {accessToken}",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "final_amount": 850000
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "success": true,
+          "message": "요청에 성공했습니다.",
+          "data": {
+            "bid_id": 17,
+            "expert_name": "김전문",
+            "bid_amount": 850000,
+            "final_amount": 850000,
+            "announcement_code": "A123456",
+            "selection_round": 1
+          }
+        }
+      }
+    },
+    {
+      "step": 4,
+      "request": {
+        "method": "POST",
+        "url": "/api/expert/job-posts/A123456/deliverables?types=FINAL_REPORT",
+        "headers": {
+          "Authorization": "Bearer {accessToken}",
+          "Content-Type": "multipart/form-data; boundary={boundary}"
+        },
+        "body": {
+          "files": [
+            {
+              "filename": "report.pdf",
+              "content_type": "application/pdf",
+              "content": "<file bytes>"
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 201,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "success": true,
+          "message": "요청에 성공했습니다.",
+          "data": [
+            {
+              "id": 230,
+              "file_id": 901,
+              "original_name": "report.pdf",
+              "mime_type": "application/pdf",
+              "size": 245760,
+              "document_type": "FINAL_REPORT",
+              "uploaded_at": "2026-12-06T15:30:00",
+              "download_url": "/api/expert/job-posts/A123456/deliverables/230/download",
+              "review_status": "DRAFT",
+              "revision_no": 1,
+              "replaces_deliverable_id": null,
+              "latest_revision_request": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "step": 4,
+      "request": {
+        "method": "GET",
+        "url": "/api/expert/job-posts/A123456/deliverables",
+        "headers": {
+          "Authorization": "Bearer {accessToken}"
+        },
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "success": true,
+          "message": "요청에 성공했습니다.",
+          "data": [
+            {
+              "id": 230,
+              "file_id": 901,
+              "original_name": "report.pdf",
+              "mime_type": "application/pdf",
+              "size": 245760,
+              "document_type": "FINAL_REPORT",
+              "uploaded_at": "2026-12-06T15:30:00",
+              "download_url": "/api/expert/job-posts/A123456/deliverables/230/download",
+              "review_status": "DRAFT",
+              "revision_no": 1,
+              "replaces_deliverable_id": null,
+              "latest_revision_request": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "step": 4,
+      "request": {
+        "method": "GET",
+        "url": "/api/expert/job-posts/A123456/deliverables/230/download",
+        "headers": {
+          "Authorization": "Bearer {accessToken}"
+        },
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/pdf",
+          "Content-Disposition": "attachment; filename=\"report.pdf\""
+        },
+        "body": "<file bytes>"
+      }
+    },
+    {
+      "step": 4,
+      "request": {
+        "method": "PUT",
+        "url": "/api/expert/job-posts/A123456/deliverables/230",
+        "headers": {
+          "Authorization": "Bearer {accessToken}",
+          "Content-Type": "multipart/form-data; boundary={boundary}"
+        },
+        "body": {
+          "file": {
+            "filename": "report.pdf",
+            "content_type": "application/pdf",
+            "content": "<file bytes>"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "success": true,
+          "message": "요청에 성공했습니다.",
+          "data": {
+            "id": 231,
+            "file_id": 902,
+            "original_name": "report.pdf",
+            "mime_type": "application/pdf",
+            "size": 245760,
+            "document_type": "FINAL_REPORT",
+            "uploaded_at": "2026-12-06T15:30:00",
+            "download_url": "/api/expert/job-posts/A123456/deliverables/231/download",
+            "review_status": "DRAFT",
+            "revision_no": 2,
+            "replaces_deliverable_id": 230,
+            "latest_revision_request": null
+          }
+        }
+      }
+    },
+    {
+      "step": 4,
+      "request": {
+        "method": "DELETE",
+        "url": "/api/expert/job-posts/A123456/deliverables/230",
+        "headers": {
+          "Authorization": "Bearer {accessToken}"
+        },
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "success": true,
+          "message": "요청에 성공했습니다.",
+          "data": {
+            "id": 230,
+            "file_id": 901,
+            "original_name": "report.pdf",
+            "mime_type": "application/pdf",
+            "size": 245760,
+            "document_type": "FINAL_REPORT",
+            "uploaded_at": "2026-12-06T15:30:00",
+            "download_url": null,
+            "review_status": "WITHDRAWN",
+            "revision_no": 1,
+            "replaces_deliverable_id": null,
+            "latest_revision_request": null
+          }
+        }
+      }
+    },
+    {
+      "step": 4,
+      "request": {
+        "method": "PATCH",
+        "url": "/api/expert/job-posts/A123456/service-completion",
+        "headers": {
+          "Authorization": "Bearer {accessToken}",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "completionNote": "현장 진단과 서류 작성을 완료했습니다."
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "success": true,
+          "message": "요청에 성공했습니다.",
+          "data": {
+            "announcement_code": "A123456",
+            "progress_step": 5,
+            "progress_step_label": "서비스 수행",
+            "service_completion_note": "현장 진단과 서류 작성을 완료했습니다.",
+            "service_completed_at": "2026-12-06T15:30:00",
+            "service_received_at": null
+          }
+        }
+      }
+    },
+    {
+      "step": 5,
+      "request": {
+        "method": "GET",
+        "url": "/api/announcements/A123456/deliverables",
+        "headers": {
+          "Authorization": "Bearer {accessToken}"
+        },
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "success": true,
+          "message": "요청에 성공했습니다.",
+          "data": [
+            {
+              "id": 230,
+              "file_id": 901,
+              "original_name": "report.pdf",
+              "mime_type": "application/pdf",
+              "size": 245760,
+              "document_type": "FINAL_REPORT",
+              "uploaded_at": "2026-12-06T15:30:00",
+              "download_url": "/api/announcements/A123456/deliverables/230/download",
+              "review_status": "PENDING_REVIEW",
+              "revision_no": 1,
+              "replaces_deliverable_id": null,
+              "latest_revision_request": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "step": 5,
+      "request": {
+        "method": "GET",
+        "url": "/api/announcements/A123456/deliverables/230/download",
+        "headers": {
+          "Authorization": "Bearer {accessToken}"
+        },
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/pdf",
+          "Content-Disposition": "attachment; filename=\"report.pdf\""
+        },
+        "body": "<file bytes>"
+      }
+    },
+    {
+      "step": 5,
+      "request": {
+        "method": "PATCH",
+        "url": "/api/announcements/A123456/deliverables/230/rejection",
+        "headers": {
+          "Authorization": "Bearer {accessToken}",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "message": "3쪽 비용 항목을 수정해 주세요."
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "success": true,
+          "message": "요청에 성공했습니다.",
+          "data": {
+            "id": 51,
+            "deliverable_id": 230,
+            "message": "3쪽 비용 항목을 수정해 주세요.",
+            "status": "OPEN",
+            "requester_type": "MEMBER",
+            "replacement_deliverable_id": null,
+            "requested_at": "2026-12-06T15:40:00",
+            "resolved_at": null
+          }
+        }
+      }
+    },
+    {
+      "step": 6,
+      "request": {
+        "method": "PATCH",
+        "url": "/api/announcements/A123456/service-receipt",
+        "headers": {
+          "Authorization": "Bearer {accessToken}"
+        },
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "success": true,
+          "message": "요청에 성공했습니다.",
+          "data": {
+            "announcement_code": "A123456",
+            "progress_step": 6,
+            "progress_step_label": "결과물 수령",
+            "service_completion_note": "현장 진단과 서류 작성을 완료했습니다.",
+            "service_completed_at": "2026-12-06T15:30:00",
+            "service_received_at": "2026-12-06T16:10:00"
+          }
+        }
+      }
+    },
+    {
+      "step": 5,
+      "request": {
+        "method": "GET",
+        "url": "/api/announcements/guest/A123456/deliverables",
+        "headers": {
+          "X-Phone-Token": "{phoneToken}"
+        },
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "success": true,
+          "message": "요청에 성공했습니다.",
+          "data": [
+            {
+              "id": 230,
+              "file_id": 901,
+              "original_name": "report.pdf",
+              "mime_type": "application/pdf",
+              "size": 245760,
+              "document_type": "FINAL_REPORT",
+              "uploaded_at": "2026-12-06T15:30:00",
+              "download_url": "/api/announcements/guest/A123456/deliverables/230/download",
+              "review_status": "PENDING_REVIEW",
+              "revision_no": 1,
+              "replaces_deliverable_id": null,
+              "latest_revision_request": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "step": 5,
+      "request": {
+        "method": "GET",
+        "url": "/api/announcements/guest/A123456/deliverables/230/download",
+        "headers": {
+          "X-Phone-Token": "{phoneToken}"
+        },
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/pdf",
+          "Content-Disposition": "attachment; filename=\"report.pdf\""
+        },
+        "body": "<file bytes>"
+      }
+    },
+    {
+      "step": 5,
+      "request": {
+        "method": "PATCH",
+        "url": "/api/announcements/guest/A123456/deliverables/230/rejection",
+        "headers": {
+          "X-Phone-Token": "{phoneToken}",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "message": "3쪽 비용 항목을 수정해 주세요."
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "success": true,
+          "message": "요청에 성공했습니다.",
+          "data": {
+            "id": 51,
+            "deliverable_id": 230,
+            "message": "3쪽 비용 항목을 수정해 주세요.",
+            "status": "OPEN",
+            "requester_type": "GUEST",
+            "replacement_deliverable_id": null,
+            "requested_at": "2026-12-06T15:40:00",
+            "resolved_at": null
+          }
+        }
+      }
+    },
+    {
+      "step": 6,
+      "request": {
+        "method": "PATCH",
+        "url": "/api/announcements/guest/A123456/service-receipt",
+        "headers": {
+          "X-Phone-Token": "{phoneToken}"
+        },
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "success": true,
+          "message": "요청에 성공했습니다.",
+          "data": {
+            "announcement_code": "A123456",
+            "progress_step": 6,
+            "progress_step_label": "결과물 수령",
+            "service_completion_note": "현장 진단과 서류 작성을 완료했습니다.",
+            "service_completed_at": "2026-12-06T15:30:00",
+            "service_received_at": "2026-12-06T16:10:00"
+          }
+        }
+      }
+    },
+    {
+      "step": 5,
+      "request": {
+        "method": "GET",
+        "url": "/api/expert/job-posts/A123456/deliverables/230/revision-requests",
+        "headers": {
+          "Authorization": "Bearer {accessToken}"
+        },
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "success": true,
+          "message": "요청에 성공했습니다.",
+          "data": [
+            {
+              "id": 51,
+              "deliverable_id": 230,
+              "message": "3쪽 비용 항목을 수정해 주세요.",
+              "status": "OPEN",
+              "requester_type": "MEMBER",
+              "replacement_deliverable_id": null,
+              "requested_at": "2026-12-06T15:40:00",
+              "resolved_at": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "step": 5,
+      "request": {
+        "method": "PUT",
+        "url": "/api/expert/job-posts/A123456/deliverables/230",
+        "headers": {
+          "Authorization": "Bearer {accessToken}",
+          "Content-Type": "multipart/form-data; boundary={boundary}"
+        },
+        "body": {
+          "file": {
+            "filename": "report.pdf",
+            "content_type": "application/pdf",
+            "content": "<file bytes>"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "success": true,
+          "message": "요청에 성공했습니다.",
+          "data": {
+            "id": 231,
+            "file_id": 902,
+            "original_name": "report.pdf",
+            "mime_type": "application/pdf",
+            "size": 245760,
+            "document_type": "FINAL_REPORT",
+            "uploaded_at": "2026-12-06T15:30:00",
+            "download_url": "/api/expert/job-posts/A123456/deliverables/231/download",
+            "review_status": "PENDING_REVIEW",
+            "revision_no": 2,
+            "replaces_deliverable_id": 230,
+            "latest_revision_request": null
+          }
+        }
+      }
+    }
+  ]
+}

@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, type FormEvent, type ReactNode, type RefObject } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { HelpCircle } from "lucide-react";
 import Cookies from "js-cookie";
 import { toast } from "sonner";
@@ -590,6 +590,9 @@ function PurposeTabs({ tabs, value, onChange }: {
 
 export function CreateProject() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const guestMode = searchParams.get("mode") === "guest";
+  const requestQuery = guestMode ? "?mode=guest" : "";
   const { industry: industryParam, tab: tabParam } = useParams<{ industry?: string; tab?: string }>();
 
   const [industry, setIndustry] = useState(industryParam ?? "");
@@ -626,7 +629,7 @@ export function CreateProject() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [guestPhone, setGuestPhone] = useState(() => readGuestSession()?.phone ?? "");
   const [guestClientInfo, setGuestClientInfo] = useState(emptyGuestClientInfo);
-  const isLoggedIn = Boolean(getStoredAccessToken());
+  const isLoggedIn = !guestMode && Boolean(getStoredAccessToken());
   const submitLock = useRef(false);
   const [isReviewing, setIsReviewing] = useState(false);
   const [showSubmitConfirmation, setShowSubmitConfirmation] = useState(false);
@@ -681,11 +684,11 @@ export function CreateProject() {
     }
     if (industryParam && tabParam) {
       setPurpose("");
-      navigate(`/client/create-project/${industryParam}`, { replace: true });
+      navigate(`/client/create-project/${industryParam}${requestQuery}`, { replace: true });
       return;
     }
     setPurpose(["license", "periodic", "survey", "other"].includes(tabParam ?? "") ? tabParam as ProjectTab : "");
-  }, [industryParam, navigate, tabParam]);
+  }, [industryParam, navigate, tabParam, requestQuery]);
 
   const resetFinancialDetails = () => {
     setLicenseData(initialConstructionLicenseData);
@@ -1084,12 +1087,12 @@ export function CreateProject() {
     setSurveyData((data) => ({ ...data, businessType: currentBusinessStatus as any }));
     setOtherData((data) => ({ ...data, businessType: currentBusinessStatus as any }));
     setPurpose(nextPurpose);
-    navigate(`/client/create-project/${industry}/${nextPurpose}`);
+    navigate(`/client/create-project/${industry}/${nextPurpose}${requestQuery}`);
   };
 
   const handleDetailPrevious = () => {
     setPurpose("");
-    navigate(`/client/create-project/${industry}`);
+    navigate(`/client/create-project/${industry}${requestQuery}`);
   };
 
   const visibleTabs = industry ? getVisibleTabs(industry) : [];
@@ -1255,7 +1258,7 @@ export function CreateProject() {
     setIsReviewing(false);
     if (returnToSelection && purpose) {
       setPurpose("");
-      navigate(`/client/create-project/${industry}`);
+      navigate(`/client/create-project/${industry}${requestQuery}`);
     }
     requestAnimationFrame(() => requestAnimationFrame(() => sectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })));
   };
@@ -2019,7 +2022,7 @@ export function CreateProject() {
             type="button"
             variant="outline"
             className="h-14 text-lg"
-            onClick={purpose ? handleDetailPrevious : () => navigate("/client/company-info")}
+            onClick={purpose ? handleDetailPrevious : () => navigate(isLoggedIn ? "/client/company-info" : "/check-request?method=phone")}
           >
             이전
           </Button>
