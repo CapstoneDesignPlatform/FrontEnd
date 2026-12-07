@@ -192,6 +192,14 @@ export function Register() {
         return;
       }
       if (status === 401 && userType === "expert") verification.reset();
+      if (status === 409 && message.includes("카카오")) {
+        // 이미 가입된 카카오 계정이다. 카카오 로그인부터 다시 하면 바로 로그인된다.
+        verification.reset();
+        clearKakaoSignupToken();
+        toast.error(`${message} 카카오로 로그인해 주세요.`);
+        navigate("/login", { replace: true });
+        return;
+      }
       if (status === 409 && message.includes("이메일")) setEmailError(message);
       toast.error(message);
     } finally {
