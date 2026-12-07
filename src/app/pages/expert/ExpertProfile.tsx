@@ -11,9 +11,21 @@ import { Button } from "../../components/ui/button";
 import { Card, CardContent } from "../../components/ui/card";
 import { ExpertSubmittedDocuments } from "../../components/expert/ExpertSubmittedDocuments";
 import { getExpertVerificationStatus } from "../../../api/expertVerification";
+import { ApiError } from "../../../api/apiClient";
+import type { ExpertVerificationStatusVM } from "../../../types/expertVerification";
 
-function ProfileSubmittedDocuments() {
-  const { data, error, isLoading, reload } = useAsyncData(getExpertVerificationStatus);
+function profileError(error: Error, fallback: string) {
+  if (!(error instanceof ApiError)) return fallback;
+  if (error.status === 401) return "로그인이 만료되었습니다. 다시 로그인해 주세요.";
+  if (error.status === 403) return "전문가 프로필에 접근할 권한이 없습니다.";
+  if (error.status === 404) return "전문가 프로필을 찾을 수 없습니다.";
+  if (error.status === 400 || error.status === 422) return "이름, 전화번호, 회사명 입력값을 확인해 주세요.";
+  return fallback;
+}
+
+function ProfileSubmittedDocuments({ data, error, isLoading, reload }: {
+  data: ExpertVerificationStatusVM | null; error: Error | null; isLoading: boolean; reload: () => void;
+}) {
 
   return (
     <Card>
@@ -46,13 +58,15 @@ export function ExpertProfile() {
     data: profile,
     error,
     isLoading,
+    reload,
     setData: setProfile,
   } = useAsyncData(getExpertProfile);
+  const verification = useAsyncData(getExpertVerificationStatus);
   const { isPending: isSaving, run: saveProfile } = useAsyncAction(
     updateExpertProfile,
     {
-      onError: () => {
-        toast.error("프로필 저장에 실패했습니다.");
+      onError: (error) => {
+        toast.error(profileError(error, "프로필 저장에 실패했습니다."));
       },
       onSuccess: (updatedProfile) => {
         setProfile(updatedProfile);
@@ -80,7 +94,8 @@ export function ExpertProfile() {
     return (
       <div className="space-y-6">
         <AsyncStateCard
-          message="전문가 프로필을 불러오지 못했습니다."
+          message={profileError(error, "전문가 프로필을 불러오지 못했습니다.")}
+          action={<Button variant="outline" onClick={reload}>다시 조회</Button>}
           tone="danger"
         />
       </div>
@@ -105,7 +120,9 @@ export function ExpertProfile() {
           <p className="text-gray-600">의뢰인에게 노출될 기본 전문가 정보를 관리하세요.</p>
         </div>
         <Badge className="bg-blue-100 text-blue-700">
-          {profile.verificationStatus}
+          {verification.data ? {
+            NOT_APPLIED: "미신청", PENDING: "심사 중", APPROVED: "승인", REJECTED: "반려",
+          }[verification.data.status] : verification.error ? "인증 상태 조회 실패" : "인증 상태 확인 중"}
         </Badge>
       </div>
 
@@ -115,7 +132,7 @@ export function ExpertProfile() {
         onChange={handleChange}
         onSubmit={handleSubmit}
       />
-      <ProfileSubmittedDocuments />
+      <ProfileSubmittedDocuments {...verification} />
     </div>
   );
 }

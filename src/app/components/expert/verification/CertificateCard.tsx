@@ -71,6 +71,7 @@ export function CertificateCard({
       <div className="space-y-4">
         <VerificationFileUpload
           disabled={disabled}
+          file={certificate.file}
           fileName={certificate.fileName}
           heightClassName="h-[110px]"
           inputId={fileInputId}

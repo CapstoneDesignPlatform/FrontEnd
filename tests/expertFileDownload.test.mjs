@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fetchExpertFile } from '../src/api/expertFileDownload.ts';
 const signal = () => new AbortController().signal;
-const metadata = (file = {}) => Response.json({ success: true, data: { file: { id: 7, original_name: '자격증.pdf', download_url: 'http://localhost:8081/api/files/7/download', ...file } } });
+const metadata = (file = {}) => Response.json({ success: true, data: { file: { id: 7, original_name: '자격증.pdf', mime_type: 'PDF', download_url: 'http://localhost:8081/api/files/7/download', ...file } } });
 
 test('원본 파일명으로 다운로드하고 반환된 localhost URL 대신 설정된 API와 토큰을 사용한다', async t => {
   const urls = [];
@@ -16,6 +16,7 @@ test('원본 파일명으로 다운로드하고 반환된 localhost URL 대신 �
   const result = await fetchExpertFile(7, 'token', signal(), '/backend/api');
   assert.deepEqual(urls, ['/backend/api/files/7/download-url', '/backend/api/files/7/download']);
   assert.equal(result.filename, '자격증.pdf');
+  assert.equal(result.mimeType, 'PDF');
   assert.equal(await result.blob.text(), 'pdf-data');
 });
 
@@ -26,7 +27,7 @@ test('유효하지 않은 ID와 로그인 없음은 네트워크 요청 전에 �
 });
 
 test('권한 오류·파일 없음·서버 오류를 파일로 저장하지 않는다', async t => {
-  for (const status of [401, 403, 404, 500]) {
+  for (const status of [401, 403, 404, 409, 500]) {
     let calls = 0;
     const mock = t.mock.method(globalThis, 'fetch', async () => ++calls === 1 ? metadata() : new Response(null, { status }));
     await assert.rejects(fetchExpertFile(7, 'token', signal()));

@@ -39,6 +39,7 @@ export function BusinessLicenseCard({
       <div className="space-y-4">
         <VerificationFileUpload
           disabled={disabled}
+          file={license.file}
           fileName={license.fileName}
           heightClassName="h-[110px]"
           inputId={fileInputId}

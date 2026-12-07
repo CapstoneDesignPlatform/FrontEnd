@@ -4,9 +4,13 @@ import { ArrowLeft, Download } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "../../components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "../../components/ui/card";
-import { getExpertDetail, getExpertCertificates, getExpertBusinessInfo } from "../../../api/admin/expertApi";
-import { loadAdminReview, parseReviewUserId } from "../../../api/admin/adminReview";
+import { ADMIN_EXPERT_STATISTICS_REFRESH_EVENT, getExpertDetail, getExpertCertificates, getExpertBusinessInfo, updateExpertVerificationStatus, type AdminReviewDecision } from "../../../api/admin/expertApi";
+import { adminExpertRequestStatus, describeAdminExpertError, hasConfirmedReviewDocuments, loadAdminReview, parseReviewUserId, reviewVersionIsCurrent } from "../../../api/admin/adminReview";
 import type { AdminReview } from "../../../api/admin/adminReview";
+import { AdminReviewDocument } from "../../components/admin/AdminReviewDocument";
+import { AdminDocumentVerification } from "../../components/admin/AdminDocumentVerification";
+import { AdminReviewHistory } from "../../components/admin/AdminReviewHistory";
+import { useAsyncAction } from "../../hooks/useAsyncAction";
 
 const statusLabels: Record<string, string> = {
   NOT_SUBMITTED: "미신청", PENDING: "승인 대기", APPROVED: "승인 완료", REJECTED: "반려",
@@ -15,15 +19,26 @@ const display = (value: unknown) => value === null || value === undefined || val
 
 export function AdminExpertApproval() {
   const { id } = useParams();
+  return <ApprovalScreen key={id} id={id} />;
+}
+
+function ApprovalScreen({ id }: { id?: string }) {
   const userId = parseReviewUserId(id);
   const [review, setReview] = useState<AdminReview | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
   const [exporting, setExporting] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [historyRefresh, setHistoryRefresh] = useState(0);
+  const [confirmed, setConfirmed] = useState<ReadonlySet<number>>(() => new Set());
+  const [rejectReason, setRejectReason] = useState("");
   const currentRoute = useRef(id);
   currentRoute.current = id;
-  useEffect(() => () => { currentRoute.current = undefined; }, []);
+  useEffect(() => {
+    currentRoute.current = id;
+    return () => { currentRoute.current = undefined; };
+  }, [id]);
 
   useEffect(() => {
     let active = true;
@@ -37,12 +52,50 @@ export function AdminExpertApproval() {
     }
     loadAdminReview(userId, { getExpertDetail, getExpertCertificates, getExpertBusinessInfo })
       .then((data) => { if (active) setReview(data); })
-      .catch(() => { if (active) setError("심사 정보를 확인하지 못했습니다. 접근 권한과 신청자 정보를 확인한 뒤 다시 시도해주세요."); })
+      .catch((reason) => { if (active) setError(describeAdminExpertError(reason)); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [userId, attempt]);
 
   const ready = !loading && !error && review?.detail.userId === userId;
+  const refreshHistory = () => setHistoryRefresh(v => v + 1);
+  const refreshReview = (message: string) => {
+    setReview(null);
+    setLoading(true);
+    setConfirmed(new Set());
+    setRejectReason("");
+    setNotice(message);
+    setAttempt(v => v + 1);
+  };
+  const conflict = () => refreshReview("제출본 또는 심사 상태가 변경되어 최신 자료를 다시 조회합니다. 원본을 다시 확인해 주세요.");
+  const { isPending: deciding, run: saveDecision } = useAsyncAction(updateExpertVerificationStatus, {
+    onSuccess: saved => {
+      window.dispatchEvent(new Event(ADMIN_EXPERT_STATISTICS_REFRESH_EVENT));
+      refreshReview(saved.verificationStatus === "APPROVED" ? "승인 결과를 저장했습니다." : "반려 결과를 저장했습니다.");
+    },
+    onError: reason => {
+      switch (adminExpertRequestStatus(reason)) {
+        case 409: conflict(); break;
+        case 400: setNotice("심사 요청의 입력값을 확인해 주세요."); break;
+        case 401:
+        case 403:
+        case 404: refreshReview(describeAdminExpertError(reason)); break;
+        default: refreshReview("심사 요청 결과를 확인하지 못했습니다. 최신 심사 상태를 다시 조회합니다.");
+      }
+    },
+  });
+  const canDecide = ready && !!review && hasConfirmedReviewDocuments(review, confirmed);
+  const decide = (decision: AdminReviewDecision) => {
+    if (!canDecide || !review || deciding) return;
+    setNotice("");
+    void saveDecision(review.detail, decision, rejectReason);
+  };
+  const confirmDocument = (fileId: number, checked: boolean) => setConfirmed(current => {
+    const next = new Set(current);
+    if (checked) next.add(fileId);
+    else next.delete(fileId);
+    return next;
+  });
   const exportReview = async () => {
     if (!ready || !review || exporting) return;
     const route = id;
@@ -80,6 +133,7 @@ export function AdminExpertApproval() {
         </div>
         <Button variant="outline" onClick={exportReview} disabled={!ready || exporting}><Download className="h-4 w-4" />{exporting ? "엑셀 생성 중" : "Excel 다운로드"}</Button>
       </div>
+      {notice && <p role="status" className="rounded-lg border p-3 text-sm">{notice}</p>}
       {error ? (
         <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
           <p>{error}</p>
@@ -94,17 +148,21 @@ export function AdminExpertApproval() {
               ["사용자 ID", review.detail.userId], ["전문가 프로필 ID", review.detail.expertProfileId],
               ["이메일", review.detail.email], ["전문분야", review.detail.expertField],
               ["프로필 등록일", review.detail.createdAt], ["프로필 수정일", review.detail.updatedAt],
+              ["신청일", review.detail.appliedAt], ["심사일", review.detail.reviewedAt],
+              ["제출 버전", review.detail.reviewVersion],
+              ...(review.detail.verificationStatus === "REJECTED" ? [["반려 사유", review.detail.rejectedReason] as [string, unknown]] : []),
             ]} />
-            <p className="mt-3 text-xs text-slate-500">신청자 이름·연락처·인증 신청일은 현재 제공되지 않습니다. 서류의 소유자명과 대표자명은 아래에 별도로 표시합니다.</p>
           </CardContent>
         </Card>
         <Card>
           <CardHeader><CardTitle>자격증 정보 ({review.certificates.length}건)</CardTitle></CardHeader>
           <CardContent className="space-y-4">
             {review.certificates.length === 0 && <p className="text-sm text-amber-700">등록된 자격증이 없습니다. 심사에 필요한 서류를 확인할 수 없습니다.</p>}
-            {review.certificates.map(c => <div key={c.certificateId} className="rounded-md border p-3">
+            {review.certificates.map(c => <div key={`${c.certificateId}:${c.fileId}:${review.detail.reviewVersion}`} className="rounded-md border p-3">
               <InfoRows rows={[["자격증 ID", c.certificateId], ["소유자명", c.ownerName], ["종류 코드", c.certificateTypeCode], ["자격증 번호", c.certificateNumber], ["등록 날짜 (issueDate)", c.issueDate], ["등록일", c.createdAt], ["첨부 파일 ID", c.fileId]]} />
-              <Button disabled variant="outline" size="sm" className="mt-3">원본 열람 준비 중</Button>
+              <AdminReviewDocument detail={review.detail} fileId={c.fileId} onAccess={refreshHistory} onConflict={conflict}
+                onConfirm={review.detail.verificationStatus === "PENDING" ? confirmDocument : undefined} disabled={deciding} />
+              <AdminDocumentVerification key={`${c.fileId}:${review.detail.reviewVersion}`} detail={review.detail} fileId={c.fileId} onConflict={conflict} />
             </div>)}
             <p className="text-xs text-slate-500">날짜는 서버의 issueDate 값입니다. 발급일·유효기간 구분은 확인이 필요합니다.</p>
           </CardContent>
@@ -113,14 +171,29 @@ export function AdminExpertApproval() {
           <CardHeader><CardTitle>사업자등록 정보</CardTitle></CardHeader>
           <CardContent>
             <InfoRows rows={[["상호명", review.business.companyName], ["대표자명", review.business.representativeName], ["사업자등록번호", review.business.businessNumber], ["등록일", review.business.createdAt], ["수정일", review.business.updatedAt], ["첨부 파일 ID", review.business.fileId]]} />
-            <Button disabled variant="outline" size="sm" className="mt-3">원본 열람 준비 중</Button>
+            <AdminReviewDocument key={`${review.business.fileId}:${review.detail.reviewVersion}`}
+              detail={review.detail} fileId={review.business.fileId} onAccess={refreshHistory} onConflict={conflict}
+              onConfirm={review.detail.verificationStatus === "PENDING" ? confirmDocument : undefined} disabled={deciding} />
+            <AdminDocumentVerification key={`${review.business.fileId}:${review.detail.reviewVersion}`} detail={review.detail} fileId={review.business.fileId} onConflict={conflict} />
           </CardContent>
         </Card>
+        {review.detail.verificationStatus === "PENDING" && (
+          <div className="space-y-3 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+            <p>{reviewVersionIsCurrent(review.detail) ? "자격증과 사업자등록증 원본을 모두 열어 내용을 확인해 주세요." : "심사할 수 있는 최신 제출본이 없습니다."}</p>
+            <label className="block space-y-1">
+              <span>반려 사유 (최대 500자)</span>
+              <textarea className="block w-full rounded-md border bg-white p-2" rows={3} maxLength={500}
+                disabled={!canDecide || deciding} value={rejectReason} onChange={event => setRejectReason(event.target.value)} />
+            </label>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button type="button" disabled={!canDecide || deciding} onClick={() => decide("APPROVED")}>승인</Button>
+              <Button type="button" variant="outline" disabled={!canDecide || deciding || !rejectReason.trim()} onClick={() => decide("REJECTED")}>반려</Button>
+              {deciding && <span role="status">심사 결과 저장 중…</span>}
+            </div>
+          </div>
+        )}
+        <AdminReviewHistory userId={review.detail.userId} refresh={historyRefresh} />
       </>}
-      <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
-        <p>{ready && review?.detail.verificationStatus !== "PENDING" ? "승인 대기 상태의 신청만 심사할 수 있습니다." : "현재 관리자용 원본 서류 열람을 지원하지 않아 승인·반려를 보류합니다. 서류 확인 기능이 연결된 후 심사할 수 있습니다."}</p>
-        <div className="mt-3 flex gap-2"><Button disabled>승인</Button><Button disabled variant="outline">반려</Button></div>
-      </div>
     </div>
   );
 }

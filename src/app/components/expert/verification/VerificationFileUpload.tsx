@@ -19,6 +19,7 @@ const ACCEPTED_FILE_EXTENSIONS = [".pdf", ".jpg", ".jpeg", ".png"];
 
 interface VerificationFileUploadProps {
   disabled?: boolean;
+  file?: File | null;
   fileName: string;
   heightClassName?: string;
   inputId: string;
@@ -31,6 +32,7 @@ interface VerificationFileUploadProps {
 
 export function VerificationFileUpload({
   disabled = false,
+  file,
   fileName,
   heightClassName = "h-[220px]",
   inputId,
@@ -46,6 +48,7 @@ export function VerificationFileUpload({
 
   const handleFileUpload = (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
+    event.target.value = '';
     handleSelectedFile(file);
   };
 
@@ -54,6 +57,10 @@ export function VerificationFileUpload({
 
     if (!isAcceptedVerificationFile(file)) {
       setFileError("PDF, JPG, PNG 파일만 업로드할 수 있습니다.");
+      return;
+    }
+    if (file.size === 0 || file.size > 10 * 1024 * 1024) {
+      setFileError('비어 있지 않은 10 MiB 이하의 파일을 선택해 주세요.');
       return;
     }
 
@@ -127,6 +134,7 @@ export function VerificationFileUpload({
         >
           <iframe
             src={previewUrl}
+            sandbox=""
             title={`${fileName} 미리보기`}
             className="h-full w-full"
           />
@@ -145,7 +153,7 @@ export function VerificationFileUpload({
       {hasPreview ? (
         <div className="mt-2 flex items-center justify-between gap-3">
           <p className="truncate text-[12px] text-muted-foreground">
-            {fileName}
+            {fileName}{file && ` · ${new Intl.NumberFormat('ko-KR').format(file.size)} B`}
           </p>
           <label
             htmlFor={inputId}
