@@ -1,3 +1,4 @@
+import { authenticatedFetch } from "../../../api/authRefresh";
 import { useEffect, useRef, useState } from 'react';
 import { Download } from 'lucide-react';
 import { Button } from '../ui/button';
@@ -25,7 +26,13 @@ function DocumentDownload({ fileId, label, filename }: { fileId?: number; label:
     if (preview) setPreviewUrl('');
     const timer = setTimeout(() => controller.abort(), 30000);
     try {
-      const { blob, filename: originalName, mimeType } = await fetchExpertFile(fileId!, getStoredAccessToken(), controller.signal, import.meta.env.VITE_API_BASE_URL ?? '/api');
+      const { blob, filename: originalName, mimeType } = await fetchExpertFile(fileId!, getStoredAccessToken(), controller.signal, import.meta.env.VITE_API_BASE_URL ?? '/api', (input, init) => {
+        controller.signal.throwIfAborted();
+        const headers = new Headers(init?.headers);
+        const token = getStoredAccessToken();
+        if (token) headers.set('Authorization', `Bearer ${token}`);
+        return authenticatedFetch(String(input), { ...init, headers });
+      });
       if (controller.signal.aborted) return;
       setDownloadedFile({ name: originalName, size: blob.size });
       if (preview) {

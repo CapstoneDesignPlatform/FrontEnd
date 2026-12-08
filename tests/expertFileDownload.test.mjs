@@ -56,3 +56,19 @@ test('경로 문자는 파일명에서 제거하고 요청 취소를 전달한�
   const result = await fetchExpertFile(7, 'token', controller.signal);
   assert.equal(result.filename, '_서류.pdf');
 });
+
+test('인증 갱신용 fetch를 주입해도 PDF 미리보기 메타데이터와 취소 신호를 유지한다', async t => {
+  t.mock.method(globalThis, 'fetch', () => assert.fail('주입한 fetch를 사용해야 함'));
+  const controller = new AbortController();
+  const urls = [];
+  const result = await fetchExpertFile(7, 'token', controller.signal, '/api', async (url, options) => {
+    urls.push(url);
+    assert.equal(options.signal, controller.signal);
+    assert.equal(options.redirect, 'error');
+    return urls.length === 1 ? metadata() : new Response('%PDF-content', { headers: { 'Content-Type': 'application/pdf' } });
+  });
+  assert.deepEqual(urls, ['/api/files/7/download-url', '/api/files/7/download']);
+  assert.equal(result.mimeType, 'PDF');
+  assert.equal(result.filename, '자격증.pdf');
+  assert.equal(await result.blob.text(), '%PDF-content');
+});

@@ -1,0 +1,39 @@
+/* Homepage typography below the desktop breakpoint. */
+@media (max-width: 1023px) {
+  .desktop-home .container { padding-inline: 20px; }
+  .desktop-home p { font-size: 14px; line-height: 1.75; word-break: keep-all; overflow-wrap: anywhere; }
+  .desktop-home h2 { margin-bottom: 24px; font-size: 22px; font-weight: 650; line-height: 1.45; letter-spacing: -0.02em; }
+  .desktop-home h3,
+  .desktop-home [data-slot="card-title"] { font-size: 16px; font-weight: 600; line-height: 1.5; }
+
+  .desktop-home .home-hero { padding: 48px 0 32px; }
+  .home-hero h1 {
+    margin-bottom: 20px;
+    font-size: clamp(1.5rem, 4.5vw, 1.875rem);
+    font-weight: 650;
+    line-height: 1.45;
+    letter-spacing: -0.025em;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+    text-wrap: balance;
+  }
+  .home-hero > .container > p { max-width: 34rem; margin: 0 auto 28px; font-size: 15px; line-height: 1.8; }
+  .home-hero .flex p { font-size: 12px; line-height: 1.7; }
+  .desktop-home [data-slot="button"] { min-height: 44px; padding-inline: 16px; font-size: 14px; font-weight: 500; line-height: 1.4; }
+
+  .desktop-home .home-services { padding: 24px 0 40px; }
+  .home-services .grid,
+  .home-benefits .grid { gap: 16px; }
+  .home-services [data-slot="card-header"],
+  .home-benefits [data-slot="card-header"] { gap: 8px; padding: 20px; }
+  .home-services [data-slot="card-header"] > svg,
+  .home-benefits [data-slot="card-header"] > svg { width: 32px; height: 32px; margin-bottom: 4px; }
+
+  .desktop-home > section { padding-block: 40px; }
+  .home-process .space-y-6 > .flex { gap: 12px; }
+  .home-process .flex > .flex-shrink-0 { width: 32px; height: 32px; font-size: 13px; }
+  .home-process .space-y-6 > .flex > div:last-child { min-width: 0; }
+  .home-process h3 { margin-bottom: 6px; }
+  .home-close h2 { font-size: 24px; margin-bottom: 16px; }
+  .home-close p { max-width: 30rem; margin: 0 auto 24px; font-size: 15px; line-height: 1.8; }
+}

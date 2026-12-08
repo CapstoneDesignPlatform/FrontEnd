@@ -1,3 +1,4 @@
+import { authenticatedFetch } from "./authRefresh";
 import { ApiClient, ApiError, apiClient } from './apiClient';
 import { getStoredAccessToken } from './authTokens';
 import { readGuestSession } from './guestLookup';
@@ -56,7 +57,7 @@ export function deliverablesApi(code: string, viewer: Viewer) {
       const token = getStoredAccessToken();
       if (viewer !== 'guest' && token) auth.Authorization = 'Bearer ' + token;
       const root = (import.meta.env.VITE_API_BASE_URL ?? '/api').replace(/\/$/, '');
-      const response = await fetch(root + path + '/' + file.id + '/download', { headers: auth, credentials: 'include', redirect: 'error' });
+      const response = await authenticatedFetch(root + path + '/' + file.id + '/download', { headers: auth, credentials: 'include', redirect: 'error' }, viewer !== 'guest');
       if (!response.ok) throw new ApiError(response.status, await response.json().catch(() => null));
       const url = URL.createObjectURL(await response.blob());
       const anchor = document.createElement('a');

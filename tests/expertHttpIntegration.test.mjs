@@ -25,6 +25,7 @@ const { getExpertFileOcr, describeFileRequestError } = await vite.ssrLoadModule(
 const admin = await vite.ssrLoadModule('/src/api/admin/expertApi.ts');
 const { loadAdminReview, describeAdminExpertError } = await vite.ssrLoadModule('/src/api/admin/adminReview.ts');
 const { userInstance } = await vite.ssrLoadModule('/src/api/instance.ts');
+const { authRefresh } = await vite.ssrLoadModule('/src/api/authRefresh.ts');
 userInstance.defaults.adapter = async () => assert.fail('예상하지 않은 Axios 요청');
 
 const ok = data => Response.json({ success: true, data });
@@ -32,6 +33,9 @@ const failure = status => Response.json({ success: false }, { status });
 const noSignal = () => new AbortController().signal;
 function http(t, steps, token = 'test-expert-token') {
   const remaining = [...steps];
+  // These contracts assert terminal HTTP errors; recovery is covered by authRefreshCoordinator.test.mjs.
+  t.mock.method(authRefresh, 'recover', async () => undefined);
+  const storage = new Map(token ? [['serviceplatform.accessToken', token]] : []);
   t.mock.method(globalThis, 'fetch', async (url, options) => {
     const next = remaining.shift();
     assert.ok(next, '예상하지 않은 HTTP 요청');
@@ -45,7 +49,7 @@ function http(t, steps, token = 'test-expert-token') {
   const previousWindow = globalThis.window;
   globalThis.window = {
     location: { origin: 'http://localhost:5173', pathname: '/admin/experts/approval/7' },
-    localStorage: { getItem: () => token, setItem: () => {}, removeItem: () => {} },
+    localStorage: { getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value), removeItem: key => storage.delete(key) },
     sessionStorage: { removeItem: () => {} },
     dispatchEvent: () => true,
   };

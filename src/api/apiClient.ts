@@ -1,5 +1,7 @@
 import { getStoredAccessToken } from "./authTokens";
 
+import { authenticatedFetch } from "./authRefresh";
+
 type QueryValue = string | number | boolean | null | undefined;
 
 export interface ApiErrorPayload {
@@ -141,12 +143,12 @@ export class ApiClient {
       }
     }
 
-    const response = await fetch(buildUrl(this.baseUrl, path, query), {
+    const response = await authenticatedFetch(buildUrl(this.baseUrl, path, query), {
       credentials: this.credentials,
       ...requestOptions,
       body: requestBody,
       headers,
-    });
+    }, this.getAccessToken === getDefaultAccessToken);
     const payload = await parseResponse(response);
 
     if (!response.ok) {

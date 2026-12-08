@@ -150,6 +150,12 @@ export function ExpertDashboard() {
             icon={CreditCard}
             label="구독 결제"
           />
+          <DashboardAction
+            description="수령이 확정된 의뢰의 정산 금액과 지급 상태를 확인합니다."
+            href="/expert/settlements"
+            icon={CreditCard}
+            label="내 정산 내역"
+          />
         </CardContent>
       </Card>
 

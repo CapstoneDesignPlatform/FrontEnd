@@ -13,12 +13,12 @@ export function Home() {
           {/* 히어로 섹션 */}
           <section className="home-hero text-white py-16">
             <div className="container mx-auto px-4 text-center">
-              <h1 className="text-3xl leading-snug sm:text-4xl mb-6">
+              <h1 className="home-intro-text text-3xl leading-snug sm:text-4xl mb-6">
                 전문가와 의뢰인을 연결하는
                 <br />
                 스마트 매칭 플랫폼
               </h1>
-              <p className="text-xl mb-8 text-blue-100">
+              <p className="home-intro-text text-xl mb-8 text-blue-100">
                 면허 취득, 실태 조사 등 전문 서비스가 필요하신가요?
                 <br />
                 투명한 입찰 시스템으로 최적의 전문가를 만나보세요.
@@ -31,7 +31,7 @@ export function Home() {
                       <ArrowRight className="ml-2 h-5 w-5" />
                     </Link>
                   </Button>
-                  <p className="mt-2 max-w-xs text-sm text-blue-100">
+                  <p className="home-intro-text mt-2 max-w-xs text-sm text-blue-100">
                     회원 또는 휴대폰 인증으로 의뢰하세요.
                   </p>
                 </div>
@@ -53,13 +53,13 @@ export function Home() {
           {/* 서비스 소개 */}
           <section className="home-services py-16 bg-white">
             <div className="container mx-auto px-4 ">
-              <h2 className="text-3xl text-center mb-12">서비스 분야</h2>
+              <h2 className="home-intro-text text-3xl text-center mb-12">서비스 분야</h2>
               <div className="grid md:grid-cols-3 gap-6">
                 <Card>
                   <CardHeader className="pb-6">
                     <FileText className="h-12 w-12 text-blue-600 mb-4" />
-                    <CardTitle>필요 면허</CardTitle>
-                    <CardDescription>
+                    <CardTitle className="home-intro-text">필요 면허</CardTitle>
+                    <CardDescription className="home-intro-text">
                       사업에 필요한 각종 면허 취득을 전문가에게 의뢰하세요.
                     </CardDescription>
                   </CardHeader>
@@ -67,8 +67,8 @@ export function Home() {
                 <Card>
                   <CardHeader className="pb-6">
                     <Building2 className="h-12 w-12 text-blue-600 mb-4" />
-                    <CardTitle>실태 조사</CardTitle>
-                    <CardDescription>
+                    <CardTitle className="home-intro-text">실태 조사</CardTitle>
+                    <CardDescription className="home-intro-text">
                       기업 실태 조사와 진단을 전문가가 정확하게 수행합니다.
                     </CardDescription>
                   </CardHeader>
@@ -76,8 +76,8 @@ export function Home() {
                 <Card>
                   <CardHeader className="pb-6">
                     <Users className="h-12 w-12 text-blue-600 mb-4" />
-                    <CardTitle>기타 서비스</CardTitle>
-                    <CardDescription>
+                    <CardTitle className="home-intro-text">기타 서비스</CardTitle>
+                    <CardDescription className="home-intro-text">
                       그 외 다양한 전문 서비스를 요청하실 수 있습니다.
                     </CardDescription>
                   </CardHeader>

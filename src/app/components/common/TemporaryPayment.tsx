@@ -1,50 +1,21 @@
-import { toast } from "sonner";
-import { useRef, useState } from "react";
-import { ApiError } from "../../../api/apiClient";
-import { canStartDiagnosis, startGuestDiagnosis, startMemberDiagnosis } from "../../../api/diagnosisStart";
-import type { AnnouncementDetail } from "../../../api/clientAnnouncementsModel";
-import { clearGuestSession, readGuestSession } from "../../../api/guestLookup";
-import { Button } from "../ui/button";
+import { Link } from 'react-router-dom';
+import type { AnnouncementDetail } from '../../../api/clientAnnouncementsModel';
+import { formatAmount } from '../../../api/clientAnnouncementsModel';
+import { selectedPaymentBid } from '../../../api/paymentModel';
+import { Button } from '../ui/button';
 
-export function TemporaryPayment({ project, viewer, reload, disabled = false, onBusyChange }: {
-  project: AnnouncementDetail; viewer: "member" | "guest"; reload: () => void;
+/** Kept at the existing request-detail entry point; never calls a test stage-transition API. */
+export function TemporaryPayment({ project, viewer, disabled = false }: {
+  project: AnnouncementDetail; viewer: 'member' | 'guest'; reload?: () => void;
   disabled?: boolean; onBusyChange?: (busy: boolean) => void;
 }) {
-  const lock = useRef(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  if (project.status !== "CLOSED" || project.progress_step !== 3) return null;
-  const eligible = canStartDiagnosis(project);
-  async function pay() {
-    if (lock.current || disabled || !eligible) return;
-    lock.current = true; setBusy(true); onBusyChange?.(true); setError("");
-    try {
-      if (viewer === "guest") {
-        const session = readGuestSession();
-        if (!session) { clearGuestSession(); reload(); return; }
-        await startGuestDiagnosis(project.announcement_code, session.phoneToken);
-      } else {
-        await startMemberDiagnosis(project.announcement_code);
-      }
-      toast.success("진단 시작 단계로 이동했습니다.");
-      reload();
-    } catch (cause) {
-      if (cause instanceof ApiError && cause.status === 401 && viewer === "guest") { clearGuestSession(); reload(); }
-      if (cause instanceof ApiError && cause.status === 409) reload();
-      const message = cause instanceof ApiError && cause.status === 404
-        ? "단계 전환을 사용할 수 없습니다. 공고 코드와 서버의 local/test 프로필을 확인해 주세요."
-        : cause instanceof Error ? cause.message : "단계를 변경하지 못했습니다.";
-      setError(message);
-      toast.error(message);
-    } finally {
-      lock.current = false; setBusy(false); onBusyChange?.(false);
-    }
-  }
-  return <section aria-label="진단 시작" className="space-y-3 rounded-xl border border-slate-200 bg-white p-5">
-    <div className="flex flex-wrap items-center gap-3"><Button type="button" disabled={disabled || busy || !eligible} onClick={() => void pay()}>{busy ? "처리 중..." : "결제"}</Button>
-      <p className="text-sm font-medium text-red-600">아직 결제기능 준비중입니다.</p></div>
-    <p className="text-sm text-slate-600">현재 버튼은 실제 결제 없이 진단 시작 단계로 이동합니다.</p>
-    {!eligible && <p className="text-sm text-slate-500">전문가 1명을 선정한 후 진행할 수 있습니다.</p>}
-    {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
+  if (project.status !== 'CLOSED' || project.progress_step !== 3) return null;
+  const bid = selectedPaymentBid(project);
+  return <section aria-label="진단 서비스 결제" className="space-y-3 rounded-xl border border-slate-200 bg-white p-5">
+    <h2 className="font-semibold">진단 서비스 결제</h2>
+    {viewer === 'guest' ? <p className="text-sm text-slate-600">비회원 의뢰 결제는 준비 중입니다. 결제 지원 전에는 진단을 시작할 수 없습니다.</p> : <>
+      <p className="text-sm leading-6 text-slate-600">{bid ? `최종 합의 금액 ${formatAmount(bid.final_amount)}을 결제하면 진단이 시작됩니다.` : '전문가 한 명과 최종 합의 금액을 확인한 후 결제할 수 있습니다.'}</p>
+      {bid && !disabled ? <Button asChild><Link to={`/payment/${encodeURIComponent(project.announcement_code)}`}>결제</Link></Button> : <Button disabled>결제</Button>}
+    </>}
   </section>;
 }

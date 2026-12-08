@@ -7,7 +7,7 @@ import {
   parsePendingKakaoLogin,
   type PendingKakaoLogin,
 } from "../app/utils/kakaoOAuth";
-import { clearAuthTokens, getStoredAccessToken, persistAuthTokens } from "./authTokens";
+import { clearAuthTokens, getAuthSessionId, persistAuthTokens } from "./authTokens";
 import { userInstance } from "./instance";
 
 const PENDING_LOGIN_KEY = "jindanmatch.kakaoLogin.pending";
@@ -110,6 +110,7 @@ async function establishSession(
 
   clearAuthTokens();
   persistAuthTokens(data);
+  const sessionId = getAuthSessionId();
   Cookies.set("USER_ROLE", role, { expires: 1 });
   if (data.clientInfoId) Cookies.set("CLIENT_INFO_ID", String(data.clientInfoId), { expires: 1 });
 
@@ -120,7 +121,7 @@ async function establishSession(
   } catch {
     // 이름 조회에 실패해도 로그인은 유지한다.
   }
-  if (getStoredAccessToken() !== data.accessToken) {
+  if (getAuthSessionId() !== sessionId) {
     throw new KakaoAuthError("다른 화면에서 로그인 상태가 변경되었습니다. 다시 시도해 주세요.");
   }
   return { type: role === "CLIENT" ? "client" : "expert", name };

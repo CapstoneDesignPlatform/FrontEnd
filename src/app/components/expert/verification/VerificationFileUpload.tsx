@@ -21,6 +21,7 @@ interface VerificationFileUploadProps {
   disabled?: boolean;
   file?: File | null;
   fileName: string;
+  /** Applies to the file preview; the empty drop zone grows with its instructions. */
   heightClassName?: string;
   inputId: string;
   previewAlt: string;
@@ -104,7 +105,7 @@ export function VerificationFileUpload({
   return (
     <div
       className={cn(
-        "relative overflow-hidden rounded-lg bg-gray-50 transition-shadow",
+        "relative min-w-0 overflow-hidden rounded-lg bg-gray-50 transition-shadow focus-within:ring-2 focus-within:ring-blue-500 focus-within:ring-offset-2",
         dragActive ? "ring-2 ring-blue-500 ring-offset-2" : "",
       )}
       onDragEnter={handleDragEnter}
@@ -113,7 +114,7 @@ export function VerificationFileUpload({
       onDrop={handleDrop}
     >
       {dragActive ? (
-        <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center bg-blue-50/90 text-[14px] font-medium text-blue-700">
+        <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center bg-blue-50/90 px-4 py-6 text-center text-[14px] font-medium leading-relaxed text-blue-700">
           파일을 놓아 업로드
         </div>
       ) : null}
@@ -167,16 +168,18 @@ export function VerificationFileUpload({
       ) : (
         <label
           htmlFor={inputId}
-          className={`flex ${heightClassName} flex-col items-center justify-center border-2 border-dashed border-black/15 bg-white text-center transition-all hover:border-blue-600 hover:bg-blue-50 ${
+          className={`flex min-h-[192px] w-full flex-col items-center justify-center gap-3 rounded-lg border-2 border-dashed border-black/15 bg-white px-4 py-6 text-center transition-colors hover:border-blue-600 hover:bg-blue-50 sm:min-h-[208px] sm:px-6 sm:py-8 ${
             disabled ? "pointer-events-none opacity-50" : "cursor-pointer"
           }`}
         >
-          <Upload className="mb-4 h-8 w-8 text-gray-400" />
-          <p className="text-[14px] text-gray-600">{uploadLabel}</p>
-          <p className="mt-1 text-[12px] text-gray-400">
-            또는 파일을 이 영역으로 드래그
-          </p>
-          <p className="mt-1 text-[12px] text-gray-400">(PDF, JPG, PNG)</p>
+          <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-blue-50 text-blue-600" aria-hidden="true">
+            <Upload className="h-6 w-6" />
+          </span>
+          <span className="min-w-0 max-w-full space-y-1 break-keep [overflow-wrap:anywhere]">
+            <span className="block text-[14px] font-medium leading-6 text-gray-700">{uploadLabel}</span>
+            <span className="block text-[12px] font-normal leading-5 text-gray-500">또는 파일을 이 영역으로 드래그</span>
+            <span className="block text-[12px] font-normal leading-5 text-gray-500">PDF · JPG · PNG</span>
+          </span>
         </label>
       )}
 

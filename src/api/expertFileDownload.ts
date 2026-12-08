@@ -4,6 +4,7 @@ export async function fetchExpertFile(
   accessToken: string | undefined,
   signal: AbortSignal,
   baseUrl = '/api',
+  fetchFile: typeof fetch = fetch,
 ): Promise<{ blob: Blob; filename: string; mimeType?: string }> {
   if (!Number.isSafeInteger(fileId) || fileId <= 0) throw new Error('다운로드할 파일 정보가 없습니다.');
   if (!accessToken) throw new Error('로그인이 필요합니다. 다시 로그인해 주세요.');
@@ -16,14 +17,14 @@ export async function fetchExpertFile(
     if (response.status === 409) throw new Error('파일 상태가 변경되었습니다. 최신 서류 목록에서 다시 시도해 주세요.');
     if (!response.ok) throw new Error('서류를 다운로드하지 못했습니다. 다시 시도해 주세요.');
   };
-  const metadataResponse = await fetch(`${path}/download-url`, options);
+  const metadataResponse = await fetchFile(`${path}/download-url`, options);
   checkStatus(metadataResponse);
   const metadata = await metadataResponse.json();
   const file = metadata?.data?.file;
   if (metadata?.success !== true || file?.id !== fileId || typeof file.original_name !== 'string') {
     throw new Error('파일 정보를 확인할 수 없습니다. 다시 시도해 주세요.');
   }
-  const response = await fetch(`${path}/download`, options);
+  const response = await fetchFile(`${path}/download`, options);
   checkStatus(response);
   const type = response.headers.get('content-type')?.toLowerCase() ?? '';
   // JSON/HTML error responses must never be saved as documents, even with HTTP 200.

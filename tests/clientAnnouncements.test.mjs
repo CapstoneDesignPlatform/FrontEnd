@@ -19,6 +19,14 @@ test('숫자 ID나 다른 의뢰 코드로 상세 소유 확인을 통과할 수
   assert.equal(ownsAnnouncement(list, '2'), false);
   assert.equal(ownsAnnouncement(list, 'OTHER'), false);
 });
+test('수령 완료 후 이전 의뢰로 이동해도 의뢰 코드로 소유권과 완료 상태를 확인한다', () => {
+  const completed = { ...current, progress_step: 6, progress_step_label: '결과물 수령', selection_round: 1 };
+  const list = parseMyAnnouncements({ current_announcement: null, past_announcements: [completed] });
+  assert.equal(ownsAnnouncement(list, completed.announcement_code), true);
+  assert.equal(announcementStatus(list.past_announcements[0]), '완료');
+  assert.equal(ownsAnnouncement(list, String(completed.id)), false);
+  assert.equal(ownsAnnouncement(list, 'OTHER'), false);
+});
 test('빈 목록과 잘못된 응답을 구별한다', () => {
   assert.deepEqual(parseMyAnnouncements({ current_announcement: null, past_announcements: [] }), { current_announcement: null, past_announcements: [] });
   for (const value of [null, {}, { current_announcement: null }, { current_announcement: {}, past_announcements: [] }]) assert.throws(() => parseMyAnnouncements(value));

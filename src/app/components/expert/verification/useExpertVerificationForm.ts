@@ -305,6 +305,10 @@ export function useExpertVerificationForm({
         return;
       }
 
+      if (!window.confirm(
+        "인증 정보와 첨부 서류를 모두 올바르게 작성하셨습니까?\n제출 후 승인 대기 중에는 수정할 수 없습니다.\n내용을 확인하셨다면 확인을 눌러 제출해 주세요.",
+      )) return;
+
       const submitted = certificates.filter(isCertificateStarted);
       const payload = buildSubmitVerificationPayload(formValues);
       payload.onProgress = (progress) => {
