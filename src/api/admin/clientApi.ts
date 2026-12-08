@@ -21,8 +21,10 @@ export interface AdminAnnouncementSummary {
   createdAt: string;
 }
 
-export const getClientList = async () => {
-  const response = await userInstance.get("/admin/clients");
+export const getClientList = async (keyword = "", page = 0, size = 20) => {
+  const response = await userInstance.get("/admin/clients", {
+    params: { keyword: keyword.trim() || undefined, page, size },
+  });
   return response.data;
 };
 

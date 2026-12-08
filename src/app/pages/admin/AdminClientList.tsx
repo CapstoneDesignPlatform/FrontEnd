@@ -1,233 +1,161 @@
-import { useState, useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+import { Download } from "lucide-react";
+import { getClientList, type AdminClientSummary } from "../../../api/admin/clientApi";
+import { downloadClientListExcel } from "../../../api/admin/excelApi";
 import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
-import { Download } from "lucide-react";
-import { exportToExcel } from "../../utils/exportExcel";
-import { getClientList } from "../../../api/admin/clientApi";
-import type { AdminClientSummary } from "../../../api/admin/clientApi";
-import { downloadClientListExcel } from "../../../api/admin/excelApi";
 
-// 백엔드 데이터를 프론트 UI에 맞게 변환
 interface Client {
   id: number;
   name: string;
   company: string;
   businessNumber: string;
-  phone: string;
   email: string;
-  address: string;
-  status: "active" | "pending" | "suspended" | "withdrawn";
   registeredAt: string;
 }
 
-// 백엔드 → 프론트 타입 변환 함수
-function mapToClient(c: AdminClientSummary): Client {
+interface ClientPage {
+  content: AdminClientSummary[];
+  totalElements: number;
+  totalPages: number;
+}
+
+function mapToClient(client: AdminClientSummary): Client {
   return {
-    id: c.userId,
-    name: c.name,
-    company: c.companyName ?? "-",
-    businessNumber: c.businessNumber ?? "-",
-    phone: "-", // 백엔드 Summary에 phone 없음 → Detail에서 가져옴
-    email: c.email,
-    address: "-", // 백엔드 Summary에 address 없음
-    status: "active", // TODO: 백엔드에서 status 필드 추가 후 연결
-    registeredAt: c.createdAt.slice(0, 10),
+    id: client.userId,
+    name: client.name,
+    company: client.companyName ?? "-",
+    businessNumber: client.businessNumber ?? "-",
+    email: client.email,
+    registeredAt: client.createdAt?.slice(0, 10) ?? "-",
   };
 }
 
-const statusMap = {
-  active: { label: "정상", className: "bg-green-100 text-green-700" },
-  pending: { label: "대기", className: "bg-amber-100 text-amber-700" },
-  suspended: { label: "정지", className: "bg-red-100 text-red-700" },
-  withdrawn: { label: "탈퇴", className: "bg-gray-100 text-gray-600" },
-};
-
-type StatusFilter = "all" | "active" | "pending" | "suspended" | "withdrawn";
 export function AdminClientList() {
-  const [allClients, setAllClients] = useState<Client[]>([]);
+  const [clients, setClients] = useState<Client[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [search, setSearch] = useState("");
+  const [page, setPage] = useState(0);
+  const [totalElements, setTotalElements] = useState(0);
+  const [totalPages, setTotalPages] = useState(0);
+  const [retry, setRetry] = useState(0);
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
 
   useEffect(() => {
-    setLoading(true);
-    getClientList()
-      .then((res) => setAllClients(res.data.content.map(mapToClient)))
-      .catch(() => setError("데이터를 불러오지 못했습니다."))
-      .finally(() => setLoading(false));
-  }, []);
+    let active = true;
+    const timer = window.setTimeout(() => {
+      setLoading(true);
+      setError(null);
+      getClientList(search, page, 20)
+        .then((response: { data: ClientPage }) => {
+          if (!active) return;
+          setClients((response.data.content ?? []).map(mapToClient));
+          setTotalElements(response.data.totalElements ?? 0);
+          setTotalPages(response.data.totalPages ?? 0);
+        })
+        .catch(() => {
+          if (active) setError("회원 데이터를 불러오지 못했습니다. 권한과 연결 상태를 확인해 주세요.");
+        })
+        .finally(() => {
+          if (active) setLoading(false);
+        });
+    }, 250);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [search, page, retry]);
 
-  if (loading)
-    return (
-      <div className="flex items-center justify-center py-20 text-sm text-gray-500">
-        불러오는 중...
-      </div>
-    );
-  if (error)
-    return (
-      <div className="flex items-center justify-center py-20 text-sm text-red-500">
-        {error}
-      </div>
-    );
+  const handleSearch = (value: string) => {
+    setSearch(value);
+    setPage(0);
+  };
 
-  const filtered = allClients.filter((c) => {
-    if (statusFilter !== "all" && c.status !== statusFilter) return false;
-    if (search && !c.name.includes(search) && !c.company.includes(search))
-      return false;
-    return true;
-  });
-
-  const handleExport = () => downloadClientListExcel();
-
-  const counts = {
-    all: allClients.length,
-    active: allClients.filter((c) => c.status === "active").length,
-    pending: allClients.filter((c) => c.status === "pending").length,
-    suspended: allClients.filter((c) => c.status === "suspended").length,
-    withdrawn: allClients.filter((c) => c.status === "withdrawn").length,
+  const handleExport = async () => {
+    setExporting(true);
+    setExportError(null);
+    try {
+      await downloadClientListExcel(search);
+    } catch {
+      setExportError("Excel 다운로드에 실패했습니다. 권한과 연결 상태를 확인해 주세요.");
+    } finally {
+      setExporting(false);
+    }
   };
 
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-xl font-bold">의뢰인 회원현황 조회</h1>
-          <p className="text-xs text-gray-500 mt-0.5">
-            등록된 모든 의뢰인을 확인하고 관리합니다.
+          <h1 className="text-xl font-bold">회원 현황 조회</h1>
+          <p className="mt-0.5 text-xs text-gray-500">
+            목록과 검색 결과는 서버 페이지 기준입니다. 회원 상태 정보는 API에서 제공하지 않습니다.
           </p>
         </div>
-        <Button
-          size="sm"
-          variant="outline"
-          className="gap-1 text-xs"
-          onClick={handleExport}
-        >
+        <Button size="sm" variant="outline" className="gap-1 text-xs" disabled={exporting} onClick={handleExport}>
           <Download className="h-3 w-3" />
-          Excel 다운로드
+          {exporting ? "Excel 생성 중" : search.trim() ? "검색 결과 Excel 다운로드" : "전체 회원 Excel 다운로드"}
         </Button>
       </div>
 
-      {/* 통계 바 */}
-      <div className="flex gap-2 flex-wrap">
-        {(
-          [
-            ["all", "전체"],
-            ["active", "정상"],
-            ["pending", "대기"],
-            ["suspended", "정지"],
-            ["withdrawn", "탈퇴"],
-          ] as [StatusFilter, string][]
-        ).map(([val, label]) => (
-          <button
-            key={val}
-            onClick={() => setStatusFilter(val)}
-            className={`px-3 py-1 rounded border text-xs font-medium transition-colors ${statusFilter === val ? "bg-blue-600 text-white border-blue-600" : "bg-white text-gray-600 border-gray-300 hover:border-blue-400"}`}
-          >
-            {label} ({counts[val]})
-          </button>
-        ))}
-      </div>
-
-      {/* 검색 */}
       <div className="flex items-center gap-2">
         <Input
-          placeholder="이름 또는 업체명 검색"
+          aria-label="회원 검색"
+          placeholder="이름, 이메일 또는 업체명 검색"
           value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          className="h-7 text-xs w-52"
+          onChange={(event) => handleSearch(event.target.value)}
+          className="h-7 w-64 text-xs"
         />
-        <span className="text-xs text-gray-400 ml-auto">
-          총 {filtered.length}명
-        </span>
+        <span className="ml-auto text-xs text-gray-400">전체 {totalElements}명</span>
       </div>
 
-      {/* 테이블 */}
-      <div className="border border-gray-300 rounded overflow-hidden">
+      {error && (
+        <div role="alert" className="flex items-center justify-center gap-3 py-5 text-sm text-red-600">
+          <span>{error}</span>
+          <Button size="sm" variant="outline" onClick={() => setRetry((value) => value + 1)}>다시 불러오기</Button>
+        </div>
+      )}
+      {exportError && <p role="alert" className="text-xs text-red-600">{exportError}</p>}
+
+      <div className="overflow-hidden rounded border border-gray-300">
         <div className="overflow-x-auto">
-          <table className="w-full text-xs border-collapse">
+          <table className="w-full border-collapse text-xs">
             <thead>
               <tr className="bg-gray-100">
-                {[
-                  "구분",
-                  "대표자",
-                  "사업자",
-                  "연락처",
-                  "이메일",
-                  "자격증",
-                  "사업자등록번호",
-                  "주소",
-                  "상태",
-                  "상세",
-                ].map((h) => (
-                  <th
-                    key={h}
-                    className="border-b border-r border-gray-300 px-2 py-1.5 text-left font-semibold text-gray-700 whitespace-nowrap last:border-r-0"
-                  >
-                    {h}
-                  </th>
+                {["업체명", "담당자", "사업자등록번호", "이메일", "등록일", "상태", "상세"].map((heading) => (
+                  <th key={heading} className="whitespace-nowrap border-b border-r border-gray-300 px-2 py-1.5 text-left font-semibold text-gray-700 last:border-r-0">{heading}</th>
                 ))}
               </tr>
             </thead>
-            <tbody>
-              {filtered.length === 0 ? (
-                <tr>
-                  <td colSpan={10} className="text-center py-8 text-gray-400">
-                    검색 결과가 없습니다.
-                  </td>
+            <tbody aria-busy={loading}>
+              {loading ? (
+                <tr><td colSpan={7} className="py-8 text-center text-gray-500">불러오는 중…</td></tr>
+              ) : clients.length === 0 ? (
+                <tr><td colSpan={7} className="py-8 text-center text-gray-400">검색 결과가 없습니다.</td></tr>
+              ) : clients.map((client, index) => (
+                <tr key={client.id} className={`transition-colors hover:bg-blue-50 ${index % 2 ? "bg-gray-50" : "bg-white"}`}>
+                  <td className="whitespace-nowrap border-b border-r border-gray-200 px-2 py-1 font-medium">{client.company}</td>
+                  <td className="whitespace-nowrap border-b border-r border-gray-200 px-2 py-1">{client.name}</td>
+                  <td className="border-b border-r border-gray-200 px-2 py-1 font-mono">{client.businessNumber}</td>
+                  <td className="border-b border-r border-gray-200 px-2 py-1">{client.email}</td>
+                  <td className="whitespace-nowrap border-b border-r border-gray-200 px-2 py-1">{client.registeredAt}</td>
+                  <td className="whitespace-nowrap border-b border-r border-gray-200 px-2 py-1 text-gray-500">정보 미제공</td>
+                  <td className="border-b border-gray-200 px-2 py-1"><Link to={`/admin/clients/${client.id}`} className="whitespace-nowrap text-blue-600 hover:underline">상세 보기</Link></td>
                 </tr>
-              ) : (
-                filtered.map((c, i) => (
-                  <tr
-                    key={c.id}
-                    className={`hover:bg-blue-50 transition-colors ${i % 2 === 1 ? "bg-gray-50" : "bg-white"}`}
-                  >
-                    <td className="border-b border-r border-gray-200 px-2 py-1 font-medium whitespace-nowrap">
-                      {c.company}
-                    </td>
-                    <td className="border-b border-r border-gray-200 px-2 py-1 whitespace-nowrap">
-                      {c.name}
-                    </td>
-                    <td className="border-b border-r border-gray-200 px-2 py-1 font-mono">
-                      {c.businessNumber}
-                    </td>
-                    <td className="border-b border-r border-gray-200 px-2 py-1 whitespace-nowrap">
-                      {c.phone}
-                    </td>
-                    <td className="border-b border-r border-gray-200 px-2 py-1">
-                      {c.email}
-                    </td>
-                    <td className="border-b border-r border-gray-200 px-2 py-1">
-                      -
-                    </td>
-                    <td className="border-b border-r border-gray-200 px-2 py-1 font-mono">
-                      {c.businessNumber}
-                    </td>
-                    <td className="border-b border-r border-gray-200 px-2 py-1 max-w-[160px] truncate">
-                      {c.address}
-                    </td>
-                    <td className="border-b border-r border-gray-200 px-2 py-1">
-                      <span
-                        className={`px-1.5 py-0.5 rounded text-xs ${statusMap[c.status].className}`}
-                      >
-                        {statusMap[c.status].label}
-                      </span>
-                    </td>
-
-                    <td className="border-b border-gray-200 px-2 py-1">
-                      <Link
-                        to={`/admin/clients/${c.id}`}
-                        className="text-blue-600 hover:underline whitespace-nowrap"
-                      >
-                        상세 →
-                      </Link>
-                    </td>
-                  </tr>
-                ))
-              )}
+              ))}
             </tbody>
           </table>
+        </div>
+        <div className="flex items-center justify-between border-t px-3 py-2 text-xs">
+          <span>{totalElements}명 중 {totalElements === 0 ? 0 : page * 20 + 1}–{Math.min((page + 1) * 20, totalElements)}명</span>
+          <div className="flex items-center gap-2">
+            <Button size="sm" variant="outline" disabled={page === 0 || loading} onClick={() => setPage((value) => Math.max(0, value - 1))}>이전</Button>
+            <span>{totalPages === 0 ? 0 : page + 1} / {totalPages}</span>
+            <Button size="sm" variant="outline" disabled={page + 1 >= totalPages || loading} onClick={() => setPage((value) => value + 1)}>다음</Button>
+          </div>
         </div>
       </div>
     </div>

@@ -4,7 +4,7 @@ export async function fetchExpertFile(
   accessToken: string | undefined,
   signal: AbortSignal,
   baseUrl = '/api',
-): Promise<{ blob: Blob; filename: string }> {
+): Promise<{ blob: Blob; filename: string; mimeType?: string }> {
   if (!Number.isSafeInteger(fileId) || fileId <= 0) throw new Error('다운로드할 파일 정보가 없습니다.');
   if (!accessToken) throw new Error('로그인이 필요합니다. 다시 로그인해 주세요.');
   const path = `${baseUrl.replace(/\/$/, '')}/files/${fileId}`;
@@ -13,6 +13,7 @@ export async function fetchExpertFile(
     if (response.status === 401) throw new Error('로그인이 만료되었습니다. 다시 로그인해 주세요.');
     if (response.status === 403) throw new Error('본인이 제출한 서류만 다운로드할 수 있습니다.');
     if (response.status === 404) throw new Error('서류를 찾을 수 없습니다. 파일이 교체되거나 삭제되었을 수 있습니다.');
+    if (response.status === 409) throw new Error('파일 상태가 변경되었습니다. 최신 서류 목록에서 다시 시도해 주세요.');
     if (!response.ok) throw new Error('서류를 다운로드하지 못했습니다. 다시 시도해 주세요.');
   };
   const metadataResponse = await fetch(`${path}/download-url`, options);
@@ -30,5 +31,5 @@ export async function fetchExpertFile(
   const blob = await response.blob();
   if (!blob.size) throw new Error('다운로드할 파일이 비어 있습니다.');
   const filename = file.original_name.replace(/[\\/\u0000-\u001f\u007f]/g, '_').replace(/^\.+/, '').trim() || `제출서류-${fileId}`;
-  return { blob, filename };
+  return { blob, filename, mimeType: typeof file.mime_type === 'string' ? file.mime_type : undefined };
 }

@@ -4,24 +4,37 @@ import { Button } from '../ui/button';
 import { getStoredAccessToken } from '../../../api/authTokens';
 import { shouldUseMockApi } from '../../../api/apiMode';
 import { fetchExpertFile } from '../../../api/expertFileDownload';
+import { ExpertDocumentOcr } from './ExpertDocumentOcr';
 import type { ExpertVerificationStatusVM } from '../../../types/expertVerification';
 
 function DocumentDownload({ fileId, label, filename }: { fileId?: number; label: string; filename?: string }) {
   const active = useRef<AbortController | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [downloadedFile, setDownloadedFile] = useState<{ name: string; size: number } | null>(null);
+  const [previewUrl, setPreviewUrl] = useState('');
   useEffect(() => () => { active.current?.abort(); active.current = null; }, []);
+  useEffect(() => () => { if (previewUrl) URL.revokeObjectURL(previewUrl); }, [previewUrl]);
   const available = !shouldUseMockApi && Number.isSafeInteger(fileId) && (fileId ?? 0) > 0;
-  async function download() {
+  async function openFile(preview = false) {
     if (!available || active.current) return;
     const controller = new AbortController();
     active.current = controller;
     setBusy(true);
     setError('');
+    if (preview) setPreviewUrl('');
     const timer = setTimeout(() => controller.abort(), 30000);
     try {
-      const { blob, filename: originalName } = await fetchExpertFile(fileId!, getStoredAccessToken(), controller.signal, import.meta.env.VITE_API_BASE_URL ?? '/api');
+      const { blob, filename: originalName, mimeType } = await fetchExpertFile(fileId!, getStoredAccessToken(), controller.signal, import.meta.env.VITE_API_BASE_URL ?? '/api');
       if (controller.signal.aborted) return;
+      setDownloadedFile({ name: originalName, size: blob.size });
+      if (preview) {
+        if (mimeType !== 'PDF' || await blob.slice(0, 4).text() !== '%PDF') {
+          throw new Error('열람할 수 있는 PDF를 확인하지 못했습니다. 다운로드를 이용해 주세요.');
+        }
+        if (!controller.signal.aborted) setPreviewUrl(URL.createObjectURL(blob.slice(0, blob.size, 'application/pdf')));
+        return;
+      }
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
@@ -42,13 +55,19 @@ function DocumentDownload({ fileId, label, filename }: { fileId?: number; label:
   }
   return <li className="rounded-lg border p-3 space-y-2">
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <div className="min-w-0"><p className="text-sm font-medium">{label}</p>{filename && <p className="text-xs text-gray-500 break-all">{filename}</p>}</div>
-      <Button type="button" variant="outline" size="sm" disabled={!available || busy} onClick={() => void download()} aria-label={`${label} 다운로드`}>
-        <Download className="h-4 w-4 mr-2" />{busy ? '다운로드 중…' : '다운로드'}
-      </Button>
+      <div className="min-w-0"><p className="text-sm font-medium">{label}</p>{(downloadedFile || filename) && <p className="text-xs text-gray-500 break-all">{downloadedFile?.name ?? filename}{downloadedFile && ` · ${new Intl.NumberFormat('ko-KR').format(downloadedFile.size)} B`}</p>}</div>
+      <div className="flex flex-wrap gap-2">
+        <Button type="button" variant="outline" size="sm" disabled={!available || busy} onClick={() => void openFile()} aria-label={`${label} 다운로드`}>
+          <Download className="h-4 w-4 mr-2" />다운로드
+        </Button>
+        <Button type="button" variant="outline" size="sm" disabled={!available || busy} onClick={() => void openFile(true)}>PDF 열람 준비</Button>
+        {previewUrl && <Button asChild variant="ghost" size="sm"><a href={previewUrl} target="_blank" rel="noopener noreferrer">PDF 새 탭에서 열기</a></Button>}
+      </div>
     </div>
+    {busy && <p role="status" className="text-sm text-gray-500">파일을 불러오는 중…</p>}
     {!available && <p className="text-xs text-gray-500">{shouldUseMockApi ? '데모 서류는 다운로드할 수 없습니다.' : '다운로드할 파일 정보가 없습니다.'}</p>}
     {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
+    {available && fileId !== undefined && <ExpertDocumentOcr key={fileId} fileId={fileId} />}
   </li>;
 }
 

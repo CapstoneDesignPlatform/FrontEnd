@@ -3,6 +3,10 @@ import { Download, ArrowLeft } from "lucide-react";
 import { Button } from "../../components/ui/button";
 import { useState, useEffect } from "react";
 import { downloadExpertDetailExcel } from "../../../api/admin/excelApi";
+import { adminExpertRequestStatus, describeAdminExpertError, parseReviewUserId } from "../../../api/admin/adminReview";
+import { AdminReviewDocument } from "../../components/admin/AdminReviewDocument";
+import { AdminDocumentVerification } from "../../components/admin/AdminDocumentVerification";
+import { AdminReviewHistory } from "../../components/admin/AdminReviewHistory";
 import {
   getExpertDetail,
   getExpertCertificates,
@@ -16,7 +20,16 @@ import type {
 
 export function AdminExpertDetail() {
   const { id } = useParams();
-  const userId = Number(id);
+  return <DetailScreen key={id} id={id} />;
+}
+
+function DetailScreen({ id }: { id?: string }) {
+  const userId = parseReviewUserId(id);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [attempt, setAttempt] = useState(0);
+  const [notice, setNotice] = useState("");
+  const [historyRefresh, setHistoryRefresh] = useState(0);
 
   const [apiDetail, setApiDetail] = useState<ExpertDetailType | null>(null);
   const [apiCertificates, setApiCertificates] = useState<
@@ -26,24 +39,48 @@ export function AdminExpertDetail() {
     useState<AdminExpertBusinessInfo | null>(null);
 
   useEffect(() => {
+    let active = true;
+    setLoading(true);
+    setError("");
+    if (userId === null) {
+      setError("유효하지 않은 전문가 ID입니다.");
+      setLoading(false);
+      return;
+    }
     Promise.all([
       getExpertDetail(userId),
       getExpertCertificates(userId),
-      getExpertBusinessInfo(userId).catch(() => ({ data: null })),
+      getExpertBusinessInfo(userId).catch((reason) => {
+        if (adminExpertRequestStatus(reason) === 404) return null;
+        throw reason;
+      }),
     ])
       .then(([detailRes, certRes, bizRes]) => {
+        if (!active) return;
+        if (detailRes.success !== true || detailRes.data?.userId !== userId || certRes.success !== true
+          || !Array.isArray(certRes.data) || (bizRes !== null && (bizRes.success !== true || !bizRes.data))) {
+          throw new Error("전문가 상세 응답을 확인할 수 없습니다.");
+        }
         setApiDetail(detailRes.data);
-        setApiCertificates(certRes.data ?? []);
-        setApiBusinessInfo(bizRes.data);
+        setApiCertificates(certRes.data);
+        setApiBusinessInfo(bizRes?.data ?? null);
       })
-      .catch(() => {});
-  }, [userId]);
+      .catch((reason) => { if (active) setError(describeAdminExpertError(reason)); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [userId, attempt]);
+
+  if (error) return <div role="alert" className="space-y-3 p-4 text-sm">
+    <p>{error}</p>
+    {userId !== null && <Button variant="outline" onClick={() => setAttempt(value => value + 1)}>다시 조회</Button>}
+  </div>;
+  if (loading || !apiDetail || apiDetail.userId !== userId) return <p role="status" className="p-4 text-sm">전문가 정보를 불러오는 중입니다.</p>;
 
   const statusLabelMap: Record<string, string> = {
     APPROVED: "정상",
     PENDING: "승인대기",
-    REJECTED: "정지",
-    NOT_SUBMITTED: "탈퇴",
+    REJECTED: "반려",
+    NOT_SUBMITTED: "미신청",
   };
 
   const currentStatus = apiDetail
@@ -54,15 +91,15 @@ export function AdminExpertDetail() {
   const statusBadgeClass: Record<string, string> = {
     정상: "bg-green-100 text-green-700",
     승인대기: "bg-amber-100 text-amber-700",
-    정지: "bg-red-100 text-red-700",
-    탈퇴: "bg-gray-100 text-gray-600",
+    반려: "bg-red-100 text-red-700",
+    미신청: "bg-gray-100 text-gray-600",
   };
 
   const cert = apiCertificates[0];
 
   const attachments = [
     ...apiCertificates.map((c) => ({
-      name: `${c.certificateTypeCode}_${c.ownerName}.pdf`,
+      name: `파일 ID ${c.fileId}`,
       type: "자격증",
       size: "-",
       uploadedAt: "-",
@@ -71,19 +108,27 @@ export function AdminExpertDetail() {
     ...(apiBusinessInfo
       ? [
           {
-            name: `${apiBusinessInfo.companyName}_사업자등록증.pdf`,
+            name: `파일 ID ${apiBusinessInfo.fileId}`,
             type: "사업자등록증",
             size: "-",
             uploadedAt: "-",
+            fileId: apiBusinessInfo.fileId,
           },
         ]
       : []),
   ];
 
   const handleExport = () => downloadExpertDetailExcel(userId);
+  const reloadConflictedReview = () => {
+    setApiDetail(null);
+    setLoading(true);
+    setNotice("제출본이 변경되었습니다. 새로 조회한 서류를 확인해 주세요.");
+    setAttempt(value => value + 1);
+  };
 
   return (
     <div className="space-y-4">
+      {notice && <p role="status" className="rounded-lg border p-3 text-sm">{notice}</p>}
       {/* 헤더 */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
@@ -94,7 +139,7 @@ export function AdminExpertDetail() {
             </Link>
           </Button>
           <h1 className="text-xl font-bold">
-            {apiBusinessInfo?.representativeName ?? "-"} 전문가 회원카드
+            {apiDetail.name ?? "-"} 전문가 회원카드
           </h1>
           <span
             className={`px-2 py-0.5 rounded text-xs font-medium ${statusBadgeClass[currentStatus] ?? "bg-gray-100 text-gray-600"}`}
@@ -113,6 +158,13 @@ export function AdminExpertDetail() {
         </Button>
       </div>
 
+      <div className="flex flex-wrap gap-x-6 gap-y-1 rounded border bg-white p-3 text-sm">
+        <span>신청일 {apiDetail.appliedAt?.replace("T", " ") ?? "미제공"}</span>
+        <span>심사일 {apiDetail.reviewedAt?.replace("T", " ") ?? "미제공"}</span>
+        {apiDetail.verificationStatus === "REJECTED" && apiDetail.rejectedReason && (
+          <p className="basis-full whitespace-pre-wrap break-words">반려 사유: {apiDetail.rejectedReason}</p>
+        )}
+      </div>
       {/* 기본 정보 요약 */}
       <div className="border border-gray-300 rounded overflow-hidden">
         <table className="w-full text-xs border-collapse">
@@ -122,12 +174,12 @@ export function AdminExpertDetail() {
                 이름
               </td>
               <td className="border-b border-r border-gray-300 px-3 py-1.5">
-                {apiBusinessInfo?.representativeName ?? "-"}
+                {apiDetail.name ?? "-"}
               </td>
               <td className="border-b border-r border-gray-300 px-3 py-1.5 font-semibold text-gray-600 whitespace-nowrap w-24">
                 신청일
               </td>
-              <td className="border-b border-gray-300 px-3 py-1.5">-</td>
+              <td className="border-b border-gray-300 px-3 py-1.5">{apiDetail.appliedAt?.slice(0, 10) ?? "-"}</td>
             </tr>
             <tr className="bg-white">
               <td className="border-b border-r border-gray-300 px-3 py-1.5 font-semibold text-gray-600">
@@ -139,7 +191,7 @@ export function AdminExpertDetail() {
               <td className="border-b border-r border-gray-300 px-3 py-1.5 font-semibold text-gray-600">
                 연락처
               </td>
-              <td className="border-b border-gray-300 px-3 py-1.5">-</td>
+              <td className="border-b border-gray-300 px-3 py-1.5">{apiDetail.phone ?? "-"}</td>
             </tr>
             <tr className="bg-gray-50">
               <td className="border-b border-r border-gray-300 px-3 py-1.5 font-semibold text-gray-600">
@@ -195,7 +247,7 @@ export function AdminExpertDetail() {
                     면허 종류
                   </td>
                   <td className="border-b border-r border-gray-200 px-3 py-1.5">
-                    {cert?.certificateTypeCode ?? "-"}
+                    {cert?.certificateName ?? cert?.certificateTypeCode ?? "-"}
                   </td>
                   <td className="border-b border-r border-gray-200 px-3 py-1.5 font-semibold text-gray-600 w-28 whitespace-nowrap">
                     면허 번호
@@ -208,13 +260,11 @@ export function AdminExpertDetail() {
                   <td className="border-b border-r border-gray-200 px-3 py-1.5 font-semibold text-gray-600">
                     발급일
                   </td>
-                  <td className="border-b border-r border-gray-200 px-3 py-1.5">
-                    -
-                  </td>
+                  <td className="border-b border-r border-gray-200 px-3 py-1.5">{cert?.issueDate ?? "-"}</td>
                   <td className="border-b border-r border-gray-200 px-3 py-1.5 font-semibold text-gray-600">
                     만료일
                   </td>
-                  <td className="border-b border-gray-200 px-3 py-1.5">-</td>
+                  <td className="border-b border-gray-200 px-3 py-1.5">{cert?.expiryDate ?? "-"}</td>
                 </tr>
 
                 <tr className="bg-white">
@@ -259,7 +309,7 @@ export function AdminExpertDetail() {
             <table className="w-full text-xs border-collapse">
               <thead>
                 <tr className="bg-gray-50">
-                  {["파일명", "종류", "크기", "업로드일시", "다운로드"].map(
+                  {["파일 정보", "종류", "크기", "업로드일시", "다운로드"].map(
                     (h) => (
                       <th
                         key={h}
@@ -297,14 +347,9 @@ export function AdminExpertDetail() {
                         {f.uploadedAt}
                       </td>
                       <td className="border-b border-gray-200 px-2 py-1">
-                        <button
-                          className="text-teal-600 hover:underline"
-                          onClick={() =>
-                            alert("파일 다운로드 기능 연동 예정입니다.")
-                          }
-                        >
-                          다운로드
-                        </button>
+                        <AdminReviewDocument key={`${f.fileId}:${apiDetail.reviewVersion}`}
+                          detail={apiDetail} fileId={f.fileId} onConflict={reloadConflictedReview}
+                          onAccess={() => setHistoryRefresh(v => v + 1)} />
                       </td>
                     </tr>
                   ))
@@ -312,31 +357,18 @@ export function AdminExpertDetail() {
               </tbody>
             </table>
           </div>
+          <div className="space-y-3">
+            {attachments.map((file) => <AdminDocumentVerification
+              key={`${file.fileId}:${apiDetail.reviewVersion}`}
+              detail={apiDetail}
+              fileId={file.fileId}
+              onConflict={reloadConflictedReview}
+            />)}
+          </div>
         </div>
 
-        {/* 우측: 탈퇴 해지 버튼 */}
-        <div className="space-y-4">
-          {currentStatus === "탈퇴" && (
-            <div className="flex justify-end">
-              <Button
-                size="sm"
-                className="bg-amber-500 hover:bg-amber-600 text-white text-xs px-6"
-                onClick={() => {
-                  if (
-                    confirm(
-                      "탈퇴를 해지하고 재가입 가능 상태로 변경하시겠습니까?",
-                    )
-                  ) {
-                    alert("탈퇴 해지 처리되었습니다. (API 연동 예정)");
-                  }
-                }}
-              >
-                탈퇴 해지 (재가입 가능)
-              </Button>
-            </div>
-          )}
-        </div>
       </div>
+      <AdminReviewHistory userId={apiDetail.userId} refresh={historyRefresh} />
     </div>
   );
 }

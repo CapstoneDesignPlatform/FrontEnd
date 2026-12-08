@@ -24,7 +24,21 @@ export async function saveVerificationAssets(client: Client, request: SubmitExpe
     }
     const body = new FormData();
     body.append('file', file);
-    const result = await client.post<{ file: { id: number } }>('/files', { body, query: { purpose } });
+    let result: { file: { id: number } };
+    try {
+      result = await client.post('/files', { body, query: { purpose } });
+    } catch (error) {
+      const label = purpose === 'CERTIFICATE' ? '자격증' : '사업자등록증';
+      const status = (error as { status?: number } | null)?.status;
+      const message = status === 401 ? '다시 로그인해 주세요.'
+        : status === 403 ? '업로드 권한이 없습니다.'
+        : status === 404 ? '전문가 프로필을 찾을 수 없습니다.'
+        : status === 409 ? '최신 서류 상태를 확인한 뒤 다시 진행해 주세요.'
+        : status === 413 ? '파일이 업로드 용량 제한을 초과했습니다.'
+        : status === 400 || status === 415 || status === 422 ? '서버에서 파일을 거절했습니다. 파일 형식, 용량 및 PDF 보안 검증 조건을 확인해 주세요.'
+        : '서버의 파일 처리 결과를 확인하지 못했습니다. 잠시 후 다시 시도해 주세요.';
+      throw new Error(`${label} 파일 업로드 실패. ${message}`);
+    }
     if (!validId(result?.file?.id)) throw new Error('업로드 결과의 파일 ID를 확인할 수 없습니다.');
     return result.file.id;
   }
