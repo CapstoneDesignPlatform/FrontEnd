@@ -19,6 +19,8 @@ interface AlertBalance extends AlertUsage {
   grade: ExpertPlanGrade;
   /** 구독료를 내는 등급일 때만 있다. */
   subscription?: SubscriptionReceipt;
+  /** 구독 중일 때 다음 결제를 자동으로 하는지. 끄면 낸 기간까지만 이용한다. */
+  autoRenew: boolean;
   lastAdjustment?: { delta: number; reason: string };
 }
 
@@ -31,6 +33,7 @@ const initialBalance: AlertBalance = {
   deliveredJobPostIds: [],
   suspended: false,
   unlimited: isUnlimited(mockExpertMembership.grade),
+  autoRenew: false,
 };
 
 function readBalance(raw: string | null): AlertBalance {
@@ -43,12 +46,15 @@ function readBalance(raw: string | null): AlertBalance {
       ? saved.grade
       : initialBalance.grade;
     const adjustment = saved.lastAdjustment;
+    const subscription = parseSubscriptionReceipt(saved.subscription) ?? undefined;
     return {
       ...usage,
       grade,
       // 무제한 여부는 등급에서 정해지므로 저장된 값보다 등급을 따른다.
       unlimited: isUnlimited(grade),
-      subscription: parseSubscriptionReceipt(saved.subscription) ?? undefined,
+      subscription,
+      // 자동 결제 설정이 생기기 전에 저장된 구독은 켜진 것으로 읽는다.
+      autoRenew: Boolean(subscription) && saved.autoRenew !== false,
       lastAdjustment: Number.isSafeInteger(adjustment?.delta) && typeof adjustment.reason === "string"
         ? { delta: adjustment.delta, reason: adjustment.reason }
         : undefined,
@@ -154,12 +160,27 @@ export async function payMockSubscription(grade: ExpertPlanGrade, approved: bool
       ...applyPlanPurchase(current, granted),
       grade,
       subscription: receipt,
+      // 결제 화면에서 정기결제에 동의하고 결제했으므로 자동 결제가 켜진 상태로 시작한다.
+      autoRenew: true,
       // 무제한이 되면 이전 횟수 조정 내역은 더 이상 잔여 횟수를 설명하지 못하므로 지운다.
       lastAdjustment: granted === "unlimited"
         ? undefined
         : { delta: granted, reason: `${plan.grade} 구독 결제` },
     });
     return { ok: true, receipt };
+  });
+}
+
+/**
+ * 구독의 자동 결제를 켜거나 끈다. 끄더라도 등급과 이용 기간은 그대로다.
+ * 구독 중이 아니면 아무것도 바꾸지 않고 false를 돌려준다.
+ */
+export async function setMockAutoRenew(enabled: boolean) {
+  return withBalanceLock(() => {
+    const current = readBalance(window.localStorage.getItem(storageKey));
+    if (current.grade === "business" || !current.subscription) return false;
+    writeBalance({ ...current, autoRenew: enabled });
+    return true;
   });
 }
 

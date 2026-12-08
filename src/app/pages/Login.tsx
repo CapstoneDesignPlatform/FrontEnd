@@ -42,10 +42,12 @@ export function Login() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [isLoading, setIsLoading] = useState(false);
+  // 카카오로 가입한 계정으로 이메일 로그인을 시도했다. 카카오 로그인 버튼을 눈에 띄게 한다.
+  const [isKakaoAccount, setIsKakaoAccount] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    
+
     if (isLoading) return;
     if (!email || !password) {
       toast.error("이메일과 비밀번호를 모두 입력해주세요.");
@@ -53,6 +55,7 @@ export function Login() {
     }
 
     setIsLoading(true);
+    setIsKakaoAccount(false);
 
     try {
       const response = await userInstance.post("auth/login", {
@@ -100,6 +103,8 @@ export function Login() {
       }
     } catch (error: any) {
       const errorMsg = error.response?.data?.message || error.message || "로그인 중 오류가 발생했습니다.";
+      // 카카오로 가입한 계정이면 서버가 401과 함께 카카오 로그인 안내를 보낸다. 실패 응답에 오류 코드는 따로 없다.
+      setIsKakaoAccount(error.response?.status === 401 && String(errorMsg).includes("카카오"));
       toast.error(errorMsg);
     } finally {
       setIsLoading(false);
@@ -181,10 +186,15 @@ export function Login() {
             </div>
 
             <div className="space-y-3">
+              {isKakaoAccount && (
+                <p role="status" className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+                  카카오로 가입한 계정입니다. 아래 카카오 버튼으로 로그인해 주세요.
+                </p>
+              )}
               <Button
                 type="button"
                 variant="outline"
-                className="w-full cursor-pointer"
+                className={`w-full cursor-pointer${isKakaoAccount ? " ring-2 ring-amber-500 ring-offset-2" : ""}`}
                 style={{ backgroundColor: "#FEE500", borderColor: "#FEE500", color: "#000000" }}
                 onClick={handleKakaoLogin}
               >

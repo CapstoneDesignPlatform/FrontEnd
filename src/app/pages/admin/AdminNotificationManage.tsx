@@ -3,6 +3,8 @@ import { Link } from "react-router-dom";
 import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
 import { Download } from "lucide-react";
+import { shouldUseMockApi } from "../../../api/apiMode";
+import { ExpertMembershipList } from "../../components/admin/ExpertMembershipList";
 import { MockAlertDeliveryPanel } from "../../components/admin/MockAlertDeliveryPanel";
 import { mockExpertMembership, mockExpertPlans, mockExpertProfileDto } from "../../../mocks/expert";
 import { saveMockExpertAlertBalance, useMockExpertAlertBalance, type ExpertPlanGrade } from "../../../mocks/expertAlertBalance";
@@ -53,7 +55,16 @@ function previewAdjustment(current: number, draft: AdjustmentDraft) {
   return { balance, error: draft.reason.trim() ? "" : "변경 사유를 입력해 주세요.", hasAdjustment: true };
 }
 
+/**
+ * 알림서비스 사용관리. 실제 서버를 쓸 때는 전문가 목록에서 회원등급을 보여주고,
+ * 예시 모드에서는 횟수 추가·차감·정지를 예시 데이터로 보여준다.
+ */
 export function AdminNotificationManage() {
+  return shouldUseMockApi ? <MockNotificationManage /> : <ExpertMembershipList />;
+}
+
+/** 예시 모드 화면. 횟수 조회와 조정은 서버에 기능이 아직 없어 예시 데이터로만 동작한다. */
+function MockNotificationManage() {
   const sharedBalance = useMockExpertAlertBalance();
   const [localMembers, setMembers] = useState<NotificationMember[]>([
     {
