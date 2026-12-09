@@ -38,7 +38,7 @@ function SettlementContent({ code, viewer }: { code: string; viewer: 'member' | 
         {settlement?.paid !== null && <Field label="지급 완료 금액" value={formatAmount(settlement?.paid ?? null)} />}
       </dl>
       {settlement?.state === 'AWAITING_RECEIPT' && <p className="text-sm leading-6 text-slate-600">의뢰인이 결과물 수령을 확정하면 최종 합의 금액의 90%가 전문가 정산 대상으로 등록됩니다.</p>}
-      {settlement?.state === 'PENDING_EXTERNAL_PROVIDER' && <p className="rounded-lg bg-amber-50 p-3 text-sm leading-6 text-amber-900">결과물 수령이 확정되어 정산 금액을 등록했습니다. 지급 서비스 연결 전까지 송금은 보류됩니다.</p>}
+      {settlement?.state === 'PENDING_EXTERNAL_PROVIDER' && <p className="rounded-lg bg-amber-50 p-3 text-sm leading-6 text-amber-900">결과물 수령이 확정되었습니다. 관리자가 정산 내용을 검토한 후 전문가에게 송금합니다.</p>}
       {settlement?.state === 'PENDING_REVIEW' && <p className="text-sm text-slate-600">결과물 수령이 완료되었습니다. 정산 정보와 지급 조건을 확인하고 있습니다.</p>}
       {settlement?.state === 'ON_HOLD' && <p className="text-sm text-amber-800">정산 조건 확인이 필요해 지급을 보류했습니다. 관리자에게 문의해 주세요.</p>}
       {settlement?.state === 'PAID' && <p className="text-sm text-green-700">{settlement.simulated ? '모의 정산이 완료되었습니다. 실제 송금은 발생하지 않았습니다.' : '전문가 지급이 완료되었습니다.'}</p>}
