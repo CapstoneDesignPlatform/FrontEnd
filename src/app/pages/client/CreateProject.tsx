@@ -15,8 +15,12 @@ import { clearGuestSession, GuestApiError, guestAnnouncementActions, readGuestSe
 import { emptyGuestClientInfo, GuestClientFields } from "./GuestClientFields";
 import { formatGuestContact } from "../../utils/phoneVerification";
 import { GuestCreateVerification } from "./GuestCreateVerification";
+import { ClientAnnouncementAttachments } from "../../components/client/ClientAnnouncementAttachments";
+import type { ClientAnnouncementFile } from "../../../api/clientAnnouncementFiles";
+import { validateGuestClientInfo } from "./guestClientValidation";
 import { buildRequestFinancialPayload, normalizeFinancialInput, parseFinancialAmount } from "./createProject/requestFinancialPayload";
 import {
+  attachClientFiles,
   buildConstructionAnnouncementPayload,
   SUPPORTED_REQUEST_INDUSTRIES,
   UNSUPPORTED_INDUSTRY_MESSAGE,
@@ -629,6 +633,9 @@ export function CreateProject() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [guestPhone, setGuestPhone] = useState(() => readGuestSession()?.phone ?? "");
   const [guestClientInfo, setGuestClientInfo] = useState(emptyGuestClientInfo);
+  const [guestClientFieldsSubmitted, setGuestClientFieldsSubmitted] = useState(false);
+  const [clientAttachments, setClientAttachments] = useState<ClientAnnouncementFile[]>([]);
+  const [clientAttachmentBusy, setClientAttachmentBusy] = useState(false);
   const isLoggedIn = !guestMode && Boolean(getStoredAccessToken());
   const submitLock = useRef(false);
   const [isReviewing, setIsReviewing] = useState(false);
@@ -1120,6 +1127,18 @@ export function CreateProject() {
       toast.error("휴대폰 번호를 인증해 주세요.");
       return;
     }
+    if (guestSession) {
+      setGuestClientFieldsSubmitted(true);
+      const companyErrors = validateGuestClientInfo(guestClientInfo);
+      if (Object.keys(companyErrors).length > 0) {
+        toast.error("대표자명, 이메일 및 입력 형식을 확인해 주세요.");
+        return;
+      }
+    }
+    if (clientAttachmentBusy) {
+      toast.error("첨부파일 처리가 끝난 뒤 의뢰를 등록해 주세요.");
+      return;
+    }
 
     if (!currentBusinessStatus) {
       toast.error("현재 사업 상태를 선택해 주세요.");
@@ -1171,6 +1190,7 @@ export function CreateProject() {
         otherPurpose,
         financial: financialPayload,
       });
+      if (isLoggedIn) payload = attachClientFiles(payload, clientAttachments.map((file) => file.fileId));
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "의뢰 내용을 확인해 주세요.");
       submitLock.current = false;
@@ -2059,13 +2079,16 @@ export function CreateProject() {
               <p id="submit-confirmation-description" className="mt-3 break-keep text-sm leading-6 text-gray-600">
                 등록하면 전문가들이 의뢰 내용을 확인하고 진단수수료를 제안할 수 있습니다.
               </p>
+              {isLoggedIn && <div className="mt-4">
+                <ClientAnnouncementAttachments files={clientAttachments} onChange={setClientAttachments} onBusyChange={setClientAttachmentBusy} />
+              </div>}
               {!isLoggedIn && <div className="mt-4 space-y-4">
                 {guestPhone ? <label className="block space-y-1 text-sm">
                   <span>인증된 연락처</span>
                   <Input type="tel" readOnly value={formatGuestContact(guestPhone)} />
                 </label>
                   : <GuestCreateVerification onVerified={setGuestPhone} />}
-                <GuestClientFields value={guestClientInfo} onChange={setGuestClientInfo} />
+                <GuestClientFields value={guestClientInfo} onChange={setGuestClientInfo} validateOnSubmit={guestClientFieldsSubmitted} />
               </div>}
               {selectedDeadline && (
                 <div className="mt-5 rounded-lg bg-blue-50 px-4 py-3">
@@ -2077,7 +2100,7 @@ export function CreateProject() {
                 <Button
                   type="button"
                   variant="outline"
-                  disabled={isSubmitting}
+                  disabled={isSubmitting || clientAttachmentBusy}
                   onClick={() => setShowSubmitConfirmation(false)}
                   className="border-blue-600 bg-white text-blue-600 hover:border-blue-600 hover:bg-blue-50 hover:text-blue-600 active:bg-blue-100"
                 >
@@ -2085,10 +2108,10 @@ export function CreateProject() {
                 </Button>
                 <Button
                   type="submit"
-                  disabled={isSubmitting}
+                  disabled={isSubmitting || clientAttachmentBusy}
                   className="bg-blue-600 text-white hover:bg-blue-700 active:bg-blue-800 focus-visible:bg-blue-700 focus-visible:ring-blue-300"
                 >
-                  {isSubmitting ? "등록 중..." : "의뢰 등록하기"}
+                  {clientAttachmentBusy ? "첨부파일 처리 중..." : isSubmitting ? "등록 중..." : "의뢰 등록하기"}
                 </Button>
               </div>
             </div>

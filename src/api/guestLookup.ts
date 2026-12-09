@@ -11,6 +11,7 @@ import { shouldUseMockApi } from "./apiMode";
 import { parseAnnouncementDetail } from "./clientAnnouncementsModel";
 import { GuestApiError } from "./guestApiError";
 import { mapGuestAnnouncements } from "./guestLookupMappers";
+import { buildGuestClientInfoRequest } from "./guestClientPayload";
 
 export { GuestApiError };
 
@@ -101,6 +102,8 @@ export interface GuestClientInfo {
   companyName: string;
   businessNumber: string;
   address: string;
+  /** Frontend-only detail field; merged into address before sending to the API. */
+  addressDetail?: string;
   website: string;
   description: string;
 }
@@ -108,13 +111,13 @@ export interface GuestClientInfo {
 export const guestAnnouncementActions = {
   create(token: string, clientInfo: GuestClientInfo, announcement: import("../app/pages/client/createProject/announcementPayload").AnnouncementCreatePayload) {
     return call(() => apiClient.post<{ announcement_code: string }>("/announcements/guest", {
-      headers: phoneTokenHeader(token), body: { clientInfo: { ...clientInfo, contact: formatGuestContact(clientInfo.contact) }, announcement },
+      headers: phoneTokenHeader(token), body: { clientInfo: buildGuestClientInfoRequest(clientInfo, formatGuestContact(clientInfo.contact)), announcement },
     }));
   },
   updateClientInfo(token: string, code: string, body: GuestClientInfo) {
     return call(() => apiClient.request<unknown>(`/announcements/guest/${encodeURIComponent(code)}/client-info`, {
       method: "PUT", headers: phoneTokenHeader(token),
-      body: { ...body, contact: formatGuestContact(body.contact) },
+      body: buildGuestClientInfoRequest(body, formatGuestContact(body.contact)),
     }));
   },
   close(token: string, code: string) {

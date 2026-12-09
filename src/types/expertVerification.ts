@@ -145,6 +145,10 @@ export interface VerificationBusinessLicenseDto {
   owner_name?: string;
   representative_name?: string;
   company_name?: string;
+  opening_date?: string | null;
+  input_revision?: number;
+  ocr_revision?: number;
+  confirmation_current?: boolean;
   file_id?: number;
   file_name?: string;
   original_name?: string;
@@ -187,6 +191,10 @@ export interface VerificationBusinessLicenseVM {
   businessNumber?: string;
   ownerName?: string;
   companyName?: string;
+  openingDate?: string;
+  inputRevision?: number;
+  ocrRevision?: number;
+  confirmationCurrent?: boolean;
   fileId?: number;
   fileName?: string;
 }
@@ -211,6 +219,7 @@ export interface SubmitExpertVerificationBusinessLicense {
   file?: File | null;
   ownerName?: string;
   companyName?: string;
+  openingDate?: string;
   fileId?: number;
   fileName?: string;
 }

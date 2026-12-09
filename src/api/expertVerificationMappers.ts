@@ -48,6 +48,10 @@ function mapVerificationBusinessLicenseDtoToVM(
     businessNumber: businessLicense.business_number,
     ownerName: businessLicense.owner_name ?? businessLicense.representative_name,
     companyName: businessLicense.company_name,
+    openingDate: businessLicense.opening_date ?? "",
+    inputRevision: businessLicense.input_revision,
+    ocrRevision: businessLicense.ocr_revision,
+    confirmationCurrent: businessLicense.confirmation_current,
     fileId: businessLicense.file_id,
     fileName: businessLicense.file_name ?? businessLicense.original_name,
   };

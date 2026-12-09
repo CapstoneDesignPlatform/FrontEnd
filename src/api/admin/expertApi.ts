@@ -90,6 +90,22 @@ export interface AdminExpertBusinessInfo {
   companyName: string;
   createdAt: string;
   updatedAt: string;
+  latestNtsVerification: AdminExpertNtsVerification | null;
+}
+
+export interface AdminExpertNtsVerification {
+  executionStatus: "RUNNING" | "SUCCEEDED" | "FAILED";
+  kind: "VALIDATE" | "STATUS";
+  authenticity: "MATCH" | "NOT_CONFIRMED" | "NOT_REQUESTED" | "UNAVAILABLE";
+  businessState: "ACTIVE" | "SUSPENDED" | "CLOSED" | "NOT_FOUND_OR_DELETED" | "UNKNOWN";
+  failure: string;
+  validity: "CURRENT" | "STALE";
+  fileId: number;
+  ocrRevision: number;
+  inputRevision: number;
+  statusLookupPerformed: boolean;
+  requestedAt: string;
+  completedAt: string | null;
 }
 
 export interface AdminDocumentVerification {

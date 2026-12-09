@@ -7,6 +7,7 @@ import { adminExpertRequestStatus, describeAdminExpertError, parseReviewUserId }
 import { AdminReviewDocument } from "../../components/admin/AdminReviewDocument";
 import { AdminDocumentVerification } from "../../components/admin/AdminDocumentVerification";
 import { AdminReviewHistory } from "../../components/admin/AdminReviewHistory";
+import { presentAdminNtsVerification } from "../../../api/admin/ntsVerificationPresentation";
 import {
   getExpertDetail,
   getExpertCertificates,
@@ -96,6 +97,8 @@ function DetailScreen({ id }: { id?: string }) {
   };
 
   const cert = apiCertificates[0];
+  const ntsVerification = apiBusinessInfo?.latestNtsVerification ?? null;
+  const ntsPresentation = ntsVerification ? presentAdminNtsVerification(ntsVerification) : null;
 
   const attachments = [
     ...apiCertificates.map((c) => ({
@@ -232,6 +235,29 @@ function DetailScreen({ id }: { id?: string }) {
           </tbody>
         </table>
       </div>
+
+      {apiBusinessInfo && <section aria-labelledby="admin-nts-title" className="space-y-2 rounded border border-slate-200 bg-white p-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 id="admin-nts-title" className="text-sm font-semibold text-slate-800">국세청 사업자정보 검증 이력</h2>
+          {ntsVerification && <span className={`rounded px-2 py-1 text-xs ${ntsVerification.validity === "CURRENT" ? "bg-green-100 text-green-800" : "bg-amber-100 text-amber-800"}`}>
+            {ntsPresentation?.validity}
+          </span>}
+        </div>
+        {!ntsVerification || !ntsPresentation ? <p className="text-sm text-slate-600">저장된 국세청 검증 이력이 없습니다.</p> : <>
+          <dl className="grid gap-x-4 gap-y-2 text-xs sm:grid-cols-2">
+            <div><dt className="text-slate-500">검증 종류</dt><dd>{ntsPresentation.operation} · {ntsVerification.kind}</dd></div>
+            <div><dt className="text-slate-500">실행 상태</dt><dd>{ntsPresentation.execution} · {ntsVerification.executionStatus}</dd></div>
+            <div><dt className="text-slate-500">정보 대조</dt><dd>{ntsPresentation.authenticity} · {ntsVerification.authenticity}</dd></div>
+            <div><dt className="text-slate-500">사업자 상태</dt><dd>{ntsPresentation.businessState} · {ntsVerification.businessState}</dd></div>
+            <div><dt className="text-slate-500">요청 시각</dt><dd>{ntsVerification.requestedAt?.replace("T", " ") ?? "-"}</dd></div>
+            <div><dt className="text-slate-500">완료 시각</dt><dd>{ntsVerification.completedAt?.replace("T", " ") ?? "-"}</dd></div>
+            <div><dt className="text-slate-500">문서 관계</dt><dd>파일 {ntsVerification.fileId} · OCR rev {ntsVerification.ocrRevision} · 입력 rev {ntsVerification.inputRevision}</dd></div>
+            <div><dt className="text-slate-500">상태 조회</dt><dd>{ntsVerification.statusLookupPerformed ? "수행" : "미수행"}</dd></div>
+          </dl>
+          {ntsPresentation.failure && <p role="status" className="text-xs text-amber-800">제공자 처리 결과 코드: {ntsPresentation.failure}</p>}
+          <p className="text-xs leading-5 text-slate-600">이 내용은 국세청의 사업자등록 상태 또는 입력 정보 대조 결과입니다. 제출한 PDF 원본의 위·변조를 판정하지 않으며, 전문가 승인·반려를 자동 결정하지 않습니다. 이 화면은 저장된 이력만 표시하고 국세청에 새 요청을 보내지 않습니다.</p>
+        </>}
+      </section>}
 
       <div className="grid lg:grid-cols-3 gap-4">
         <div className="lg:col-span-2 space-y-4">

@@ -72,7 +72,7 @@ export async function saveVerificationAssets(client: Client, request: SubmitExpe
   if (business) {
     const fileId = await upload(business.file, business.fileId, 'BUSINESS_REGISTRATION');
     request.onProgress?.({ kind: 'business', index: 0, id: business.id, fileId });
-    const body = { file_id: fileId, business_number: business.businessNumber, representative_name: business.ownerName, company_name: business.companyName };
+    const body = { file_id: fileId, business_number: business.businessNumber, representative_name: business.ownerName, company_name: business.companyName, opening_date: business.openingDate || undefined };
     const result = await save('/expert/me/business-registration-info', business.id, body);
     request.onProgress?.({ kind: 'business', index: 0, id: result.id, fileId });
   }

@@ -7,15 +7,9 @@ import type {
   VerificationFilePreview,
   VerificationPreviewKind,
 } from "./filePreview";
+import { getExpertVerificationFileError } from "./verificationFileValidation";
 
-const ACCEPTED_VERIFICATION_FILE_TYPES =
-  "application/pdf,image/jpeg,image/png,.pdf,.jpg,.jpeg,.png";
-const ACCEPTED_MIME_TYPES = new Set([
-  "application/pdf",
-  "image/jpeg",
-  "image/png",
-]);
-const ACCEPTED_FILE_EXTENSIONS = [".pdf", ".jpg", ".jpeg", ".png"];
+const ACCEPTED_VERIFICATION_FILE_TYPES = "application/pdf,.pdf";
 
 interface VerificationFileUploadProps {
   disabled?: boolean;
@@ -56,12 +50,9 @@ export function VerificationFileUpload({
   const handleSelectedFile = (file?: File) => {
     if (!file) return;
 
-    if (!isAcceptedVerificationFile(file)) {
-      setFileError("PDF, JPG, PNG 파일만 업로드할 수 있습니다.");
-      return;
-    }
-    if (file.size === 0 || file.size > 10 * 1024 * 1024) {
-      setFileError('비어 있지 않은 10 MiB 이하의 파일을 선택해 주세요.');
+    const validationError = getExpertVerificationFileError(file);
+    if (validationError) {
+      setFileError(validationError);
       return;
     }
 
@@ -178,13 +169,13 @@ export function VerificationFileUpload({
           <span className="min-w-0 max-w-full space-y-1 break-keep [overflow-wrap:anywhere]">
             <span className="block text-[14px] font-medium leading-6 text-gray-700">{uploadLabel}</span>
             <span className="block text-[12px] font-normal leading-5 text-gray-500">또는 파일을 이 영역으로 드래그</span>
-            <span className="block text-[12px] font-normal leading-5 text-gray-500">PDF · JPG · PNG</span>
+            <span className="block text-[12px] font-normal leading-5 text-gray-500">PDF 파일만 업로드할 수 있습니다. 최대 10 MiB</span>
           </span>
         </label>
       )}
 
       {fileError ? (
-        <p className="mt-2 text-[12px] font-medium text-red-600">
+        <p role="alert" className="mt-2 text-[12px] font-medium text-red-600">
           {fileError}
         </p>
       ) : null}
@@ -198,14 +189,5 @@ export function VerificationFileUpload({
         className="sr-only"
       />
     </div>
-  );
-}
-
-function isAcceptedVerificationFile(file: File) {
-  const fileName = file.name.toLowerCase();
-
-  return (
-    ACCEPTED_MIME_TYPES.has(file.type) ||
-    ACCEPTED_FILE_EXTENSIONS.some((extension) => fileName.endsWith(extension))
   );
 }

@@ -1,4 +1,4 @@
-import type { ChangeEvent, HTMLInputTypeAttribute, ReactNode } from "react";
+import type { ChangeEvent, InputHTMLAttributes, HTMLInputTypeAttribute, ReactNode } from "react";
 
 import {
   Select,
@@ -25,6 +25,13 @@ interface BaseVerificationFieldProps {
 
 interface VerificationTextFieldProps extends BaseVerificationFieldProps {
   type?: HTMLInputTypeAttribute;
+  error?: string;
+  helperText?: string;
+  max?: string;
+  maxLength?: number;
+  min?: string;
+  onBlur?: () => void;
+  inputMode?: InputHTMLAttributes<HTMLInputElement>["inputMode"];
   onChange: (value: string) => void;
 }
 
@@ -43,13 +50,20 @@ export function VerificationTextField({
   id,
   label,
   onChange,
+  error,
+  helperText,
+  max,
+  maxLength,
+  min,
+  onBlur,
+  inputMode,
   placeholder,
   required = false,
   type = "text",
   value,
 }: VerificationTextFieldProps) {
   return (
-    <VerificationFieldShell id={id} label={label} required={required}>
+    <VerificationFieldShell id={id} label={label} required={required} error={error} helperText={helperText}>
       <input
         id={id}
         type={type}
@@ -59,6 +73,14 @@ export function VerificationTextField({
         }
         placeholder={placeholder}
         disabled={disabled}
+        min={min}
+        max={max}
+        maxLength={maxLength}
+        inputMode={inputMode}
+        onBlur={onBlur}
+        aria-invalid={Boolean(error)}
+        aria-describedby={error ? `${id}-error` : helperText ? `${id}-help` : undefined}
+        aria-required={required}
         className={inputClassName}
       />
     </VerificationFieldShell>
@@ -129,6 +151,8 @@ interface VerificationFieldShellProps {
   id: string;
   label: string;
   required: boolean;
+  error?: string;
+  helperText?: string;
 }
 
 function VerificationFieldShell({
@@ -136,6 +160,8 @@ function VerificationFieldShell({
   id,
   label,
   required,
+  error,
+  helperText,
 }: VerificationFieldShellProps) {
   return (
     <div className="space-y-2">
@@ -144,6 +170,8 @@ function VerificationFieldShell({
         {required ? <span className="text-red-500">*</span> : null}
       </label>
       {children}
+      {helperText ? <p id={`${id}-help`} className="text-xs text-slate-500">{helperText}</p> : null}
+      {error ? <p id={`${id}-error`} role="alert" className="text-xs font-medium text-red-600">{error}</p> : null}
     </div>
   );
 }

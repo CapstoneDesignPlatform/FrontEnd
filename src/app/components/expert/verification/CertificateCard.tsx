@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { X } from "lucide-react";
 
 import { VerificationFileUpload } from "./VerificationFileUpload";
@@ -7,6 +8,7 @@ import {
 } from "./VerificationFields";
 import type { VerificationCertificateData } from "./types";
 import { CERTIFICATE_TYPE_OPTIONS } from "./verificationConstants";
+import { validateCertificateExpiryDate, validateCertificateIssueDate } from "./verificationFieldValidation";
 
 interface CertificateCardProps {
   certificate: VerificationCertificateData;
@@ -27,6 +29,9 @@ export function CertificateCard({
 }: CertificateCardProps) {
   const fieldIdPrefix = `certificate-${certificate.id}`;
   const fileInputId = `${fieldIdPrefix}-file`;
+  const [issueDateTouched, setIssueDateTouched] = useState(false);
+  const [expiryDateTouched, setExpiryDateTouched] = useState(false);
+  const today = new Date().toISOString().slice(0, 10);
 
   const handleFieldChange = (
     field: keyof VerificationCertificateData,
@@ -58,7 +63,7 @@ export function CertificateCard({
             {isPrimary ? "등록증" : "추가 등록증"}
           </p>
           <p className="text-[12px] text-muted-foreground">
-            PDF, JPG, PNG 파일을 업로드할 수 있습니다.
+            PDF 파일만 업로드할 수 있습니다. 등록번호와 발급 정보를 서류와 동일하게 입력해 주세요.
           </p>
         </div>
         {isPrimary ? (
@@ -108,6 +113,8 @@ export function CertificateCard({
               onChange={(value) => handleFieldChange("number", value)}
               placeholder="등록번호"
               required={isPrimary}
+              maxLength={100}
+              helperText="등록증에 표시된 번호를 그대로 입력해 주세요."
               disabled={disabled}
             />
 
@@ -117,6 +124,10 @@ export function CertificateCard({
               type="date"
               value={certificate.issueDate}
               onChange={(value) => handleFieldChange("issueDate", value)}
+              max={today}
+              onBlur={() => setIssueDateTouched(true)}
+              error={issueDateTouched ? validateCertificateIssueDate(certificate.issueDate, today) : undefined}
+              helperText="등록증의 발급일을 선택해 주세요."
               required={isPrimary}
               disabled={disabled}
             />
@@ -127,6 +138,10 @@ export function CertificateCard({
               type="date"
               value={certificate.expiryDate}
               onChange={(value) => handleFieldChange("expiryDate", value)}
+              min={certificate.issueDate || undefined}
+              onBlur={() => setExpiryDateTouched(true)}
+              error={expiryDateTouched ? validateCertificateExpiryDate(certificate.issueDate, certificate.expiryDate) : undefined}
+              helperText="유효기간을 입력해 주세요. 현재 백엔드 계약상 만료일은 필수입니다."
               required={isPrimary}
               disabled={disabled}
             />
@@ -138,6 +153,7 @@ export function CertificateCard({
             value={certificate.name}
             onChange={(value) => handleFieldChange("name", value)}
             placeholder="성명"
+            maxLength={100}
             disabled={disabled}
           />
         </div>
