@@ -22,6 +22,10 @@ export interface VerificationBusinessLicenseData {
   businessNumber: string;
   name: string;
   companyName: string;
+  openingDate: string;
+  inputRevision?: number;
+  ocrRevision?: number;
+  confirmationCurrent?: boolean;
   file: File | null;
   fileId?: number;
   fileName: string;

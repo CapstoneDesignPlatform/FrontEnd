@@ -34,6 +34,11 @@ export interface AnnouncementCreatePayload {
   heldLicense: string | null;
   diagnosisReason: "ETC" | null;
   diagnosisReasonDetail: string | null;
+  attachmentFileIds?: number[];
+}
+
+export function attachClientFiles<T extends AnnouncementCreatePayload>(payload: T, fileIds: number[]): T {
+  return { ...payload, attachmentFileIds: fileIds };
 }
 
 export const SUPPORTED_REQUEST_INDUSTRIES = new Set(["construction"]);

@@ -4,6 +4,7 @@ import type {
   VerificationCertificateData,
 } from "./types";
 import { QUALIFICATION_CERTIFICATE_REQUIREMENTS } from "./verificationConstants";
+import { validateBusinessRegistrationNumber, validateCertificateExpiryDate, validateCertificateIssueDate } from "./verificationFieldValidation";
 
 interface ExpertVerificationFormValues {
   businessLicense: VerificationBusinessLicenseData;
@@ -63,9 +64,15 @@ export function validateExpertVerificationForm({
     return "발급일을 입력해주세요.";
   }
 
+  const issueDateError = validateCertificateIssueDate(primaryCertificate.issueDate);
+  if (issueDateError) return issueDateError;
+
   if (!primaryCertificate.expiryDate) {
     return "유효기간을 입력해주세요.";
   }
+
+  const expiryDateError = validateCertificateExpiryDate(primaryCertificate.issueDate, primaryCertificate.expiryDate);
+  if (expiryDateError) return expiryDateError;
 
   if (!primaryCertificate.name.trim()) {
     return "등록증 성명을 입력해주세요.";
@@ -74,6 +81,9 @@ export function validateExpertVerificationForm({
   if (!businessLicense.businessNumber.trim()) {
     return "사업자 번호를 입력해주세요.";
   }
+
+  const businessNumberError = validateBusinessRegistrationNumber(businessLicense.businessNumber);
+  if (businessNumberError) return businessNumberError;
 
   if (!businessLicense.name.trim()) {
     return "사업자등록증 대표자명을 입력해주세요.";
@@ -98,6 +108,10 @@ export function validateExpertVerificationForm({
   if (incompleteCertificate) {
     return "추가된 등록증의 필수 정보를 모두 입력해주세요.";
   }
+
+  const invalidCertificateDate = startedCertificates.find((certificate) =>
+    validateCertificateIssueDate(certificate.issueDate) || validateCertificateExpiryDate(certificate.issueDate, certificate.expiryDate));
+  if (invalidCertificateDate) return "등록증의 발급일과 유효기간을 확인해 주세요.";
 
   const matchingCertificateCount = startedCertificates.filter(
     (certificate) =>
@@ -148,6 +162,7 @@ export function buildSubmitVerificationPayload({
       file: businessLicense.file,
       ownerName: businessLicense.name || undefined,
       companyName: businessLicense.companyName || undefined,
+      openingDate: businessLicense.openingDate || undefined,
       fileId: businessLicense.fileId,
       fileName: businessLicense.fileName || undefined,
     },
