@@ -33,3 +33,11 @@ test('로그아웃 응답이 없으면 5초 후 요청을 중단한다', async (
   t.mock.timers.tick(5000);
   await result;
 });
+test('로그아웃은 갱신 토큰도 서버에 전달해 폐기할 수 있다', async t => {
+  t.mock.method(globalThis, 'fetch', async (_url, options) => {
+    assert.deepEqual(JSON.parse(options.body), { refreshToken: 'refresh-token' });
+    assert.equal(options.headers['Content-Type'], 'application/json');
+    return Response.json({ success: true });
+  });
+  await requestLogout('expired-access', 'refresh-token');
+});

@@ -210,9 +210,6 @@ export function ExpertVerificationStatusCard({
           <Button variant="outline" asChild className="flex-1">
             <Link to="/">홈으로</Link>
           </Button>
-          <Button variant="outline" asChild className="flex-1">
-            <Link to="/expert/verification/apply">인증 정보 수정</Link>
-          </Button>
         </div>
       </CardContent>
     </Card>

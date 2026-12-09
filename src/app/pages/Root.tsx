@@ -1,6 +1,6 @@
 import { Outlet, Link, useLocation, useNavigate } from "react-router-dom";
 import { Button } from "../components/ui/button";
-import { clearAuthTokens, getStoredAccessToken } from "../../api/authTokens";
+import { clearAuthTokens, getAuthSessionId, getStoredRefreshToken, getStoredAccessToken } from "../../api/authTokens";
 import { requestLogout } from "../../api/logout";
 import Cookies from 'js-cookie';
 import { toast } from "sonner";
@@ -10,7 +10,6 @@ import {
   ClipboardList,
   FileText,
   LogOut,
-  ChevronDown,
   UserRound,
 } from "lucide-react";
 import { useState, useEffect, useRef } from "react";
@@ -24,12 +23,6 @@ import {
   NavigationMenuList,
   NavigationMenuTrigger,
 } from "../components/ui/navigation-menu";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "../components/ui/dropdown-menu";
 import { clearDemoExpertApproval } from "../demoAccess";
 
 type LayoutVariant = "contained" | "full";
@@ -210,13 +203,14 @@ export function Root() {
   // 새로고침 시 쿠키에 토큰이 있으면 유저 정보 복원
   useEffect(() => {
     const token = getStoredAccessToken();
-    const role = Cookies.get("USER_ROLE");
-    if (!token || !role) return;
+    const sessionId = getAuthSessionId();
+    if (!token) return;
 
     let active = true;
     userInstance.get("/users/myInfo")
       .then((res) => {
-        if (active && getStoredAccessToken() === token && res.data?.success && ["CLIENT", "EXPERT", "ADMIN"].includes(res.data.data?.userType)) {
+        if (active && getAuthSessionId() === sessionId && res.data?.success && ["CLIENT", "EXPERT", "ADMIN"].includes(res.data.data?.userType)) {
+          Cookies.set("USER_ROLE", res.data.data.userType, { expires: 7 });
           setUser({
             type: res.data.data.userType.toLowerCase() as AppUser["type"],
             name: res.data.data.name,
@@ -253,15 +247,19 @@ export function Root() {
     logoutPending.current = true;
     setIsLoggingOut(true);
     const token = getStoredAccessToken();
+    const refreshToken = getStoredRefreshToken();
+    clearDemoExpertApproval();
+    clearAuthTokens();
+    setUser(null);
     try {
-      if (token) await requestLogout(token);
+      if (token) await requestLogout(token, refreshToken);
     } catch {
       // Network failure or expiry must not prevent local logout.
       console.warn('서버 로그아웃을 확인하지 못했습니다. 로컬 세션을 종료합니다.');
     } finally {
       const currentToken = getStoredAccessToken();
       // A delayed response must not log out a newly signed-in account.
-      if (!currentToken || currentToken === token) {
+      if (!currentToken) {
         clearDemoExpertApproval();
         clearAuthTokens();
         setUser(null);
@@ -321,7 +319,6 @@ export function Root() {
                           { to: "/admin/projects", label: "의뢰현황 조회" },
                           { to: "/admin/experts", label: "전문가 관리" },
                           { to: "/admin/clients", label: "의뢰인 관리" },
-                          { to: "/admin/settings", label: "플랫폼 설정" },
                         ].map(({ to, label }) => (
                           <NavigationMenuItem key={to}>
                             <Link
@@ -332,59 +329,6 @@ export function Root() {
                             </Link>
                           </NavigationMenuItem>
                         ))}
-
-                        <NavigationMenuItem>
-                          <DropdownMenu>
-                            <DropdownMenuTrigger className="text-sm px-4 py-2 hover:text-blue-600 transition-colors flex items-center gap-1 outline-none">
-                              알림서비스 <ChevronDown className="h-3 w-3" />
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="start" className="w-40">
-                              <DropdownMenuItem
-                                onClick={() =>
-                                  navigate("/admin/notifications/stats")
-                                }
-                              >
-                                집계표
-                              </DropdownMenuItem>
-                              <DropdownMenuItem
-                                onClick={() =>
-                                  navigate("/admin/notifications/manage")
-                                }
-                              >
-                                사용관리
-                              </DropdownMenuItem>
-                            </DropdownMenuContent>
-                          </DropdownMenu>
-                        </NavigationMenuItem>
-
-                        <NavigationMenuItem>
-                          <DropdownMenu>
-                            <DropdownMenuTrigger className="text-sm px-4 py-2 hover:text-blue-600 transition-colors flex items-center gap-1 outline-none">
-                              중개수수료 <ChevronDown className="h-3 w-3" />
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="start" className="w-44">
-                              <DropdownMenuItem
-                                onClick={() => navigate("/admin/fees/stats")}
-                              >
-                                중개수수료 현황
-                              </DropdownMenuItem>
-                              <DropdownMenuItem
-                                onClick={() =>
-                                  navigate("/admin/membership/manage")
-                                }
-                              >
-                                회원비 납입 관리
-                              </DropdownMenuItem>
-                              <DropdownMenuItem
-                                onClick={() =>
-                                  navigate("/admin/membership/stats")
-                                }
-                              >
-                                회원비 납입 현황
-                              </DropdownMenuItem>
-                            </DropdownMenuContent>
-                          </DropdownMenu>
-                        </NavigationMenuItem>
 
                         <NavigationMenuItem>
                           <Link

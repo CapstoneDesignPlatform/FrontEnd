@@ -139,14 +139,14 @@ export function AdminProjectList() {
   return (
     <div className="space-y-3">
       {/* 헤더 */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-bold">의뢰현황 조회</h1>
           <p className="text-xs text-gray-500 mt-0.5">
             모든 의뢰 의뢰를 확인하고 관리합니다.
           </p>
         </div>
-        <Button
+        <div className="flex gap-2"><Button asChild size="sm" variant="outline"><Link to="/admin/settlements">전문가 정산 관리</Link></Button><Button
           size="sm"
           variant="outline"
           className="gap-1 text-xs"
@@ -154,7 +154,7 @@ export function AdminProjectList() {
         >
           <Download className="h-3 w-3" />
           Excel 다운로드
-        </Button>
+        </Button></div>
       </div>
 
       {/* 통계 바 */}

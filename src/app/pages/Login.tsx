@@ -6,7 +6,7 @@ import { Label } from "../components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../components/ui/card";
 import { toast } from "sonner";
 import { getRoleNextPath } from "../../api/authRequestPolicy";
-import { clearAuthTokens, getStoredAccessToken, persistAuthTokens } from "../../api/authTokens";
+import { clearAuthTokens, getAuthSessionId, persistAuthTokens } from "../../api/authTokens";
 import { userInstance } from "../../api/instance"; 
 import { startKakaoLogin } from "../../api/kakaoAuth";
 import Cookies from "js-cookie";
@@ -70,6 +70,7 @@ export function Login() {
         if (!data?.accessToken || !["CLIENT", "EXPERT"].includes(data.role)) throw new Error("로그인 응답을 확인할 수 없습니다.");
         clearAuthTokens();
         persistAuthTokens(data);
+        const sessionId = getAuthSessionId();
         Cookies.set("USER_ROLE", data.role, { expires: 1 });
         if (data.clientInfoId) {
           Cookies.set("CLIENT_INFO_ID", String(data.clientInfoId), { expires: 1 });
@@ -88,7 +89,7 @@ export function Login() {
           // myInfo 실패 시 이메일 앞부분으로 폴백
         }
 
-        if (getStoredAccessToken() !== data.accessToken) return;
+        if (getAuthSessionId() !== sessionId) return;
         setUser({
           type: userType,
           name: userName,

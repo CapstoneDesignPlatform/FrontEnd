@@ -1,4 +1,5 @@
 import { DeliverablesCard } from '../../components/common/DeliverablesCard';
+import { ServiceSettlementCard } from '../../components/common/ServiceSettlementCard';
 import { clientProgressSteps } from "../../../api/clientAnnouncementsModel";
 import { TemporaryPayment } from '../../components/common/TemporaryPayment';
 import { useCallback, useState } from 'react';
@@ -28,6 +29,7 @@ function DetailContent({ code }: { code: string }) {
     {!isLoading && !error && project && <>
       <RequestProgressCard labels={clientProgressSteps} status={project.status} progressStep={project.progress_step} />
       <TemporaryPayment project={project} viewer="member" reload={reload} onBusyChange={setPaying} />
+      {project.status !== 'CANCELLED' && <ServiceSettlementCard code={code} step={project.progress_step ?? 0} viewer="member" />}
       {project.status !== "CANCELLED" && <DeliverablesCard code={code} viewer="member" step={project.progress_step ?? 0} completionNote={project.service_completion_note} completedAt={project.service_completed_at} reload={reload} />}
       <RequestTitleCard status={announcementStatus(project)} title={announcementTitle(project)} code={project.announcement_code} registeredAt={project.registered_at} />
       <div className="grid gap-6 lg:grid-cols-2"><InfoCard title="의뢰 정보" fields={[

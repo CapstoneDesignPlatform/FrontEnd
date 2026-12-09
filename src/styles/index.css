@@ -3,6 +3,7 @@
 @import './theme.css';
 @import './desktop.css';
 @import './home-hero.css';
+@import './mobile-home.css';
 
 /* Keep registration controls in the brand palette at every viewport size. */
 .registration-theme {

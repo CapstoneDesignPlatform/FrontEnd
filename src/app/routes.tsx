@@ -241,6 +241,16 @@ const expertSubscriptionPage = page(
   ({ ExpertSubscription }) => ExpertSubscription,
 );
 
+const expertSettlementsPage = guardedPage(
+  expertActivityGuard,
+  () => import('./pages/Settlements'),
+  ({ ExpertSettlements }) => ExpertSettlements,
+);
+const adminSettlementsPage = page(
+  () => import('./pages/Settlements'),
+  ({ AdminSettlements }) => AdminSettlements,
+);
+
 const adminLoginPage = page(
   () => import("./pages/admin/AdminLogin"),
   ({ AdminLogin }) => AdminLogin,
@@ -396,6 +406,7 @@ export const router = createBrowserRouter([
       { path: "expert/bids", lazy: myBidsPage },
       { path: "expert/profile", lazy: expertProfilePage },
       { path: "expert/subscription", lazy: expertSubscriptionPage },
+      { path: "expert/settlements", lazy: expertSettlementsPage },
 
       // 관리자 라우트
       { path: "admin/login", lazy: adminLoginPage },
@@ -426,6 +437,7 @@ export const router = createBrowserRouter([
             lazy: adminNotificationMemberPage,
           },
           { path: "fees/stats", lazy: adminFeeStatsPage },
+          { path: "settlements", lazy: adminSettlementsPage },
           { path: "fees/:memberNumber", lazy: adminFeeDetailPage },
           { path: "membership/manage", lazy: adminMembershipManagePage },
           { path: "membership/stats", lazy: adminMembershipStatsPage },

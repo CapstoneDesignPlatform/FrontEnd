@@ -23,10 +23,28 @@ export function getStoredAccessToken() {
   );
 }
 
-export function persistAuthTokens(payload: AuthTokenPayload) {
+export function getStoredRefreshToken() {
+  return getLocalStorage()?.getItem(REFRESH_TOKEN_STORAGE_KEY) ?? Cookies.get(REFRESH_TOKEN_COOKIE_KEY);
+}
+
+const SESSION_KEY = "serviceplatform.sessionId";
+export function getAuthSessionId() {
+  const storage = getLocalStorage();
+  if (!getStoredAccessToken()) return undefined;
+  let id = storage?.getItem(SESSION_KEY);
+  if (!id) {
+    id = crypto.randomUUID();
+    storage?.setItem(SESSION_KEY, id);
+  }
+  return id;
+}
+
+export function persistAuthTokens(payload: AuthTokenPayload, preserveSession = false) {
   const accessToken = payload.accessToken ?? payload.access_token;
   const refreshToken = payload.refreshToken ?? payload.refresh_token;
   const storage = getLocalStorage();
+
+  if (accessToken && !preserveSession) storage?.setItem(SESSION_KEY, crypto.randomUUID());
 
   if (accessToken) {
     storage?.setItem(ACCESS_TOKEN_STORAGE_KEY, accessToken);
@@ -45,6 +63,7 @@ export function persistAuthTokens(payload: AuthTokenPayload) {
 export function clearAuthTokens() {
   const storage = getLocalStorage();
 
+  storage?.removeItem(SESSION_KEY);
   storage?.removeItem(ACCESS_TOKEN_STORAGE_KEY);
   storage?.removeItem(REFRESH_TOKEN_STORAGE_KEY);
   Cookies.remove(ACCESS_TOKEN_COOKIE_KEY);
