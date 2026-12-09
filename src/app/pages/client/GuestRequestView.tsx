@@ -1,3 +1,4 @@
+import { ServiceSettlementCard } from '../../components/common/ServiceSettlementCard';
 import { DeliverablesCard } from '../../components/common/DeliverablesCard';
 import { clientProgressSteps } from "../../../api/clientAnnouncementsModel";
 import { useCallback, useState } from "react";
@@ -96,6 +97,7 @@ function GuestRequestContent({ code }: { code: string }) {
               <BidSummary progressStep={project.progress_step} bids={project.bids} />
             </CardContent>
           </Card> : <GuestRequestActions project={project} reload={reload} onBusyChange={setIsUpdating} />}
+      {project.status !== "CANCELLED" && <ServiceSettlementCard code={code} step={project.progress_step ?? 0} viewer="guest" />}
       {project.status !== "CANCELLED" && <DeliverablesCard code={code} viewer="guest" step={project.progress_step ?? 0} completionNote={project.service_completion_note} completedAt={project.service_completed_at} reload={reload} />}
           <RequestTitleCard status={announcementStatus(project)} title={announcementTitle(project)} code={project.announcement_code} registeredAt={project.registered_at} />
           <div className="grid gap-6 lg:grid-cols-2">

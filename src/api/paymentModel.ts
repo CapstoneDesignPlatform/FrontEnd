@@ -10,6 +10,7 @@ export interface PaymentAttempt {
   attempt_id: number; payment_id: number; status: AttemptStatus; payment_status: PaymentStatus; method: 'CARD' | 'TRANSFER' | 'VIRTUAL_ACCOUNT';
 }
 export interface SettlementSummary {
+  simulated?: boolean;
   state: 'PAYMENT_REQUIRED' | 'AWAITING_RECEIPT' | 'PENDING_REVIEW' | 'PENDING_EXTERNAL_PROVIDER' | 'PROCESSING' | 'PAID' | 'ON_HOLD';
   gross: number | null; platform_amount: number | null; expert_amount: number | null;
   paid: number | null; reserved: number | null; available: number | null; policy_version: string | null;
@@ -50,6 +51,7 @@ export function mapPaymentContext(v: unknown, code: string): PaymentContext {
   for (const key of ['gross', 'platform_amount', 'expert_amount', 'paid', 'reserved', 'available']) {
     if (v.settlement[key] !== null && !money(v.settlement[key])) return invalid();
   }
+  if (v.settlement.simulated !== undefined && typeof v.settlement.simulated !== 'boolean') return invalid();
   if (v.settlement.policy_version !== null && !text(v.settlement.policy_version)) return invalid();
   const payment = v.payment === null ? null : mapPayment(v.payment);
   const attempt = v.attempt === null ? null : mapAttempt(v.attempt);

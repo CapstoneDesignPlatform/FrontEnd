@@ -14,6 +14,7 @@ export interface AdminAnnouncementSummary {
   announcementCode: string;
   companyName: string;
   clientName: string;
+  membershipType: "회원" | "비회원";
   purpose: string;
   industry: string;
   status: string;

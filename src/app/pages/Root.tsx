@@ -317,6 +317,7 @@ export function Root() {
                       <>
                         {[
                           { to: "/admin/projects", label: "의뢰현황 조회" },
+                          { to: "/admin/settlements", label: "정산 대기 목록" },
                           { to: "/admin/experts", label: "전문가 관리" },
                           { to: "/admin/clients", label: "의뢰인 관리" },
                         ].map(({ to, label }) => (
@@ -330,14 +331,6 @@ export function Root() {
                           </NavigationMenuItem>
                         ))}
 
-                        <NavigationMenuItem>
-                          <Link
-                            to="/admin/community"
-                            className="text-sm px-4 py-2 hover:text-blue-600 transition-colors"
-                          >
-                            커뮤니티
-                          </Link>
-                        </NavigationMenuItem>
                       </>
                     ) : shouldShowExpertNavigation ? (
                       <>
@@ -509,6 +502,12 @@ export function Root() {
             </div>
           </div>
         </header>
+        {isAdminRoute && location.pathname !== "/admin/login" && <nav aria-label="관리자 모바일 메뉴" className="flex gap-2 overflow-x-auto border-b px-4 py-3 text-sm md:hidden">{[
+          { to: "/admin/projects", label: "의뢰현황 조회" },
+          { to: "/admin/settlements", label: "정산 대기 목록" },
+          { to: "/admin/experts", label: "전문가 관리" },
+          { to: "/admin/clients", label: "의뢰인 관리" },
+        ].map(({ to, label }) => <Link key={to} to={to} aria-current={location.pathname.startsWith(to) ? "page" : undefined} className={`whitespace-nowrap rounded px-3 py-2 ${location.pathname.startsWith(to) ? "bg-blue-50 font-semibold text-blue-700" : "text-slate-600"}`}>{label}</Link>)}</nav>}
 
       {layoutVariant === "contained" ? (
         <ContainedOutlet context={outletContext} />

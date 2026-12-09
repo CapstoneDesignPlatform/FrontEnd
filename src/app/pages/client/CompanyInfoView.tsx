@@ -245,7 +245,7 @@ export function CompanyInfoView() {
               
               {/* 💡 카카오 주소 검색 인풋으로 변경된 부분 */}
               <div className="space-y-2">
-                <Label htmlFor="address">주소</Label>
+                <Label htmlFor="address">주소 (선택)</Label>
                 <div className="flex gap-2">
                   <Input 
                     id="address" 

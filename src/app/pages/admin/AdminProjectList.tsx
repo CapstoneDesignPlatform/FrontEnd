@@ -2,7 +2,6 @@ import { useState, useEffect } from "react";
 import { getAnnouncementList } from "../../../api/admin/clientApi";
 import type { AdminAnnouncementSummary } from "../../../api/admin/clientApi";
 import { Link } from "react-router-dom";
-import { Badge } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
 import { Download } from "lucide-react";
@@ -27,7 +26,7 @@ interface Project {
   industry: string;
   company: string;
   clientName: string;
-  clientType: "member" | "guest";
+  clientType: "member" | "guest" | "unknown";
   status:
     | "bidding"
     | "closed"
@@ -59,7 +58,7 @@ function mapToProject(a: AdminAnnouncementSummary): Project {
     industry: a.industry,
     company: a.companyName,
     clientName: a.clientName,
-    clientType: "member", // TODO: 백엔드에서 isGuest 필드 추가 후 연결
+    clientType: a.membershipType === "회원" ? "member" : a.membershipType === "비회원" ? "guest" : "unknown",
     status: STATUS_MAP[a.status] ?? "bidding",
     bidCount: a.bidCount,
     createdAt: a.createdAt.slice(0, 10),
@@ -146,7 +145,7 @@ export function AdminProjectList() {
             모든 의뢰 의뢰를 확인하고 관리합니다.
           </p>
         </div>
-        <div className="flex gap-2"><Button asChild size="sm" variant="outline"><Link to="/admin/settlements">전문가 정산 관리</Link></Button><Button
+        <div className="flex gap-2"><Button asChild size="sm" variant="outline"><Link to="/admin/settlements">정산 대기 목록</Link></Button><Button
           size="sm"
           variant="outline"
           className="gap-1 text-xs"
@@ -216,13 +215,10 @@ export function AdminProjectList() {
                   "의뢰번호",
                   "의뢰인",
                   "대표자",
-                  "사업자",
-                  "연락처",
                   "구분",
                   "의뢰 내용",
                   "상태",
                   "입찰",
-                  "종료상태",
                   "상세",
                 ].map((h) => (
                   <th
@@ -237,7 +233,7 @@ export function AdminProjectList() {
             <tbody>
               {filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={11} className="text-center py-8 text-gray-400">
+                  <td colSpan={8} className="text-center py-8 text-gray-400">
                     조건에 맞는 의뢰가 없습니다.
                   </td>
                 </tr>
@@ -256,17 +252,11 @@ export function AdminProjectList() {
                     <td className="border-b border-r border-gray-200 px-2 py-1 whitespace-nowrap">
                       {p.company}
                     </td>
-                    <td className="border-b border-r border-gray-200 px-2 py-1 font-mono">
-                      -
-                    </td>
-                    <td className="border-b border-r border-gray-200 px-2 py-1 whitespace-nowrap">
-                      -
-                    </td>
                     <td className="border-b border-r border-gray-200 px-2 py-1">
                       <span
                         className={`px-1.5 py-0.5 rounded text-xs ${p.clientType === "member" ? "bg-blue-50 text-blue-700" : "bg-gray-100 text-gray-600"}`}
                       >
-                        {p.clientType === "member" ? "회원" : "비회원"}
+                        {p.clientType === "member" ? "회원" : p.clientType === "guest" ? "비회원" : "확인 필요"}
                       </span>
                     </td>
                     <td className="border-b border-r border-gray-200 px-2 py-1 max-w-[200px] truncate">
@@ -281,9 +271,6 @@ export function AdminProjectList() {
                     </td>
                     <td className="border-b border-r border-gray-200 px-2 py-1 text-center">
                       {p.bidCount}
-                    </td>
-                    <td className="border-b border-r border-gray-200 px-2 py-1 whitespace-nowrap">
-                      -
                     </td>
 
                     <td className="border-b border-gray-200 px-2 py-1">

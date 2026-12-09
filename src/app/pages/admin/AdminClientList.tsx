@@ -92,7 +92,7 @@ export function AdminClientList() {
         <div>
           <h1 className="text-xl font-bold">회원 현황 조회</h1>
           <p className="mt-0.5 text-xs text-gray-500">
-            목록과 검색 결과는 서버 페이지 기준입니다. 회원 상태 정보는 API에서 제공하지 않습니다.
+            이름, 이메일 또는 업체명으로 의뢰인 회원을 검색할 수 있습니다.
           </p>
         </div>
         <Button size="sm" variant="outline" className="gap-1 text-xs" disabled={exporting} onClick={handleExport}>
@@ -125,16 +125,16 @@ export function AdminClientList() {
           <table className="w-full border-collapse text-xs">
             <thead>
               <tr className="bg-gray-100">
-                {["업체명", "담당자", "사업자등록번호", "이메일", "등록일", "상태", "상세"].map((heading) => (
+                {["업체명", "담당자", "사업자등록번호", "이메일", "등록일", "상세"].map((heading) => (
                   <th key={heading} className="whitespace-nowrap border-b border-r border-gray-300 px-2 py-1.5 text-left font-semibold text-gray-700 last:border-r-0">{heading}</th>
                 ))}
               </tr>
             </thead>
             <tbody aria-busy={loading}>
               {loading ? (
-                <tr><td colSpan={7} className="py-8 text-center text-gray-500">불러오는 중…</td></tr>
+                <tr><td colSpan={6} className="py-8 text-center text-gray-500">불러오는 중…</td></tr>
               ) : clients.length === 0 ? (
-                <tr><td colSpan={7} className="py-8 text-center text-gray-400">검색 결과가 없습니다.</td></tr>
+                <tr><td colSpan={6} className="py-8 text-center text-gray-400">검색 결과가 없습니다.</td></tr>
               ) : clients.map((client, index) => (
                 <tr key={client.id} className={`transition-colors hover:bg-blue-50 ${index % 2 ? "bg-gray-50" : "bg-white"}`}>
                   <td className="whitespace-nowrap border-b border-r border-gray-200 px-2 py-1 font-medium">{client.company}</td>
@@ -142,7 +142,6 @@ export function AdminClientList() {
                   <td className="border-b border-r border-gray-200 px-2 py-1 font-mono">{client.businessNumber}</td>
                   <td className="border-b border-r border-gray-200 px-2 py-1">{client.email}</td>
                   <td className="whitespace-nowrap border-b border-r border-gray-200 px-2 py-1">{client.registeredAt}</td>
-                  <td className="whitespace-nowrap border-b border-r border-gray-200 px-2 py-1 text-gray-500">정보 미제공</td>
                   <td className="border-b border-gray-200 px-2 py-1"><Link to={`/admin/clients/${client.id}`} className="whitespace-nowrap text-blue-600 hover:underline">상세 보기</Link></td>
                 </tr>
               ))}

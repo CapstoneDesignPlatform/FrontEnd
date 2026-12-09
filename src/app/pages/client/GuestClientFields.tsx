@@ -7,7 +7,7 @@ const fields = [
   ["representativeName", "대표자명", "text", true],
   ["companyName", "회사명", "text", false],
   ["businessNumber", "사업자등록번호", "text", false],
-  ["address", "주소", "text", false],
+  ["address", "주소 (선택)", "text", false],
   ["email", "이메일", "email", true],
   ["website", "웹사이트", "url", false],
 ] as const;

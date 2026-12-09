@@ -247,8 +247,13 @@ const expertSettlementsPage = guardedPage(
   ({ ExpertSettlements }) => ExpertSettlements,
 );
 const adminSettlementsPage = page(
-  () => import('./pages/Settlements'),
-  ({ AdminSettlements }) => AdminSettlements,
+  () => import('./pages/admin/AdminSettlementQueue'),
+  ({ AdminSettlementQueue }) => AdminSettlementQueue,
+);
+
+const adminSettlementDetailPage = page(
+  () => import('./pages/admin/AdminSettlementDetail'),
+  ({ AdminSettlementDetail }) => AdminSettlementDetail,
 );
 
 const adminLoginPage = page(
@@ -438,6 +443,7 @@ export const router = createBrowserRouter([
           },
           { path: "fees/stats", lazy: adminFeeStatsPage },
           { path: "settlements", lazy: adminSettlementsPage },
+          { path: "settlements/:paymentId", lazy: adminSettlementDetailPage },
           { path: "fees/:memberNumber", lazy: adminFeeDetailPage },
           { path: "membership/manage", lazy: adminMembershipManagePage },
           { path: "membership/stats", lazy: adminMembershipStatsPage },
@@ -446,6 +452,7 @@ export const router = createBrowserRouter([
 
       // 결제
       { path: "payment/:projectId", lazy: paymentPage },
+      { path: "guest/payment/:projectId", lazy: page(() => import("./pages/Payment"), ({ GuestPayment }) => GuestPayment) },
 
       { path: "*", lazy: notFoundPage },
     ],
