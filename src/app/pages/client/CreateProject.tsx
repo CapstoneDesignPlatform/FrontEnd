@@ -22,8 +22,10 @@ import { buildRequestFinancialPayload, normalizeFinancialInput, parseFinancialAm
 import {
   attachClientFiles,
   buildConstructionAnnouncementPayload,
-  SUPPORTED_REQUEST_INDUSTRIES,
-  UNSUPPORTED_INDUSTRY_MESSAGE,
+  buildNonConstructionAnnouncementPayload,
+  industryRestriction,
+  purposeRestriction,
+  type AnnouncementCreatePayload,
   type BusinessStatus,
   type ConstructionPurpose,
   type ConstructionRegistrationStatus,
@@ -629,6 +631,11 @@ export function CreateProject() {
   const [electricalPurposeDetails, setElectricalPurposeDetails] = useState("");
   const [customIndustryName, setCustomIndustryName] = useState("");
   const [customDiagnosisDetails, setCustomDiagnosisDetails] = useState("");
+  const [licenseCategory, setLicenseCategory] = useState("");
+  const [currentSector, setCurrentSector] = useState("");
+  const [currentSectorDetail, setCurrentSectorDetail] = useState("");
+  const [heldLicense, setHeldLicense] = useState("");
+  const [reviewPayload, setReviewPayload] = useState<AnnouncementCreatePayload | null>(null);
   const [purpose,  setPurpose]  = useState<ProjectTab | "">("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [guestPhone, setGuestPhone] = useState(() => readGuestSession()?.phone ?? "");
@@ -729,6 +736,10 @@ export function CreateProject() {
   };
 
   const resetIndustrySpecificDetails = () => {
+    setLicenseCategory("");
+    setCurrentSector("");
+    setCurrentSectorDetail("");
+    setHeldLicense("");
     setRegistrationStatus("");
     setConstructionRequestNature("");
     resetAfterConstructionRegistration();
@@ -1009,10 +1020,52 @@ export function CreateProject() {
     ),
   );
 
+  const restriction = industryRestriction(industry, pharmaceuticalTargetBusiness);
+  const selectedPurpose = (() => {
+    switch (industry) {
+      case "electrical": return electricalDiagnosisPurpose === "other" ? "transfer" : electricalDiagnosisPurpose;
+      case "fire": return fieldPurpose;
+      case "information": return fieldRegistrationStatus === "no" ? "license" : fieldPurpose;
+      case "pharmaceutical": return pharmaceuticalDiagnosisPurpose;
+      case "other": return "custom";
+      default: return "";
+    }
+  })();
+  const isLicenseRequest = selectedPurpose === "license" || selectedPurpose === "new-license";
+  const fireTypeLabel = fireContractorTypes.find(option => option.value === fireContractorType)?.label ?? "";
+  const fireFields = fireFieldOptions.filter(option => selectedFireFields.includes(option.value)).map(option => option.label);
+  const fireLicense = [fireTypeLabel, fireFields.join(", ")].filter(Boolean).join(" · ");
+  const selectedNote = ({ electrical: electricalPurposeDetails, fire: firePurposeOther, pharmaceutical: pharmaceuticalPurposeOther,
+    information: fieldPurpose === "other" ? customDiagnosisDetails : "", other: customDiagnosisDetails })[industry] ?? "";
+  const purposeInput = { industry, purpose: selectedPurpose, registrationStatus: fieldRegistrationStatus, note: selectedNote };
+  const purposeMessage = purposeRestriction(purposeInput);
+  const showPurposeNote = Boolean(selectedNote) || (!isLicenseRequest && selectedPurpose !== "survey");
+
+  function buildPayload(financial: ReturnType<typeof buildRequestFinancialPayload>) {
+    const businessStatus = currentBusinessStatus as BusinessStatus;
+    if (industry === "construction") {
+      return buildConstructionAnnouncementPayload({
+        businessStatus, hasExistingBusiness, financial,
+        registrationStatus: registrationStatus as ConstructionRegistrationStatus,
+        constructionPurpose: constructionPurpose as ConstructionPurpose,
+        registrationType: constructionRegistrationType as ConstructionRegistrationType,
+        targetBusinessLabel: selectedConstructionBusinessLabel, otherPurpose,
+      });
+    }
+    const targets: Record<string, string> = { electrical: "전기공사업", information: "정보통신공사업",
+      pharmaceutical: "의약품 도매상", fire: fireLicense, other: customIndustryName };
+    return buildNonConstructionAnnouncementPayload({
+      ...purposeInput, target: targets[industry] ?? "",
+      pharmaceuticalTarget: pharmaceuticalTargetBusiness, heldLicense: industry === "fire" && fieldRegistrationStatus === "yes" ? fireLicense : heldLicense,
+      category: industry === "electrical" ? "NEW" : licenseCategory, currentStatus: currentSector,
+      currentDetail: currentSectorDetail, financial, hasExistingBusiness, businessStatus,
+    });
+  }
+
   const getSelectionValidationMessage = () => {
     if (!currentBusinessStatus) return "현재 사업 상태를 선택해 주세요.";
     if (!industry) return "진단 분야를 선택해 주세요.";
-    if (!SUPPORTED_REQUEST_INDUSTRIES.has(industry)) return UNSUPPORTED_INDUSTRY_MESSAGE;
+    if (restriction || purposeMessage) return restriction || purposeMessage;
     if (industry === "forestry" && currentBusinessStatus === "individual") {
       return "산림사업법인은 개인사업자로 등록할 수 없습니다. 법인사업자나 창업예정을 선택해 주세요.";
     }
@@ -1180,16 +1233,7 @@ export function CreateProject() {
 
     let payload: ReturnType<typeof buildConstructionAnnouncementPayload>;
     try {
-      payload = buildConstructionAnnouncementPayload({
-        businessStatus: currentBusinessStatus as BusinessStatus,
-        hasExistingBusiness,
-        registrationStatus: registrationStatus as ConstructionRegistrationStatus,
-        constructionPurpose: constructionPurpose as ConstructionPurpose,
-        registrationType: constructionRegistrationType as ConstructionRegistrationType,
-        targetBusinessLabel: constructionBusinesses.find((business) => business.value === registeredBusiness)?.label ?? "",
-        otherPurpose,
-        financial: financialPayload,
-      });
+      payload = buildPayload(financialPayload);
       if (isLoggedIn) payload = attachClientFiles(payload, clientAttachments.map((file) => file.fileId));
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "의뢰 내용을 확인해 주세요.");
@@ -1263,7 +1307,7 @@ export function CreateProject() {
       toast.error(validationMessage);
       return;
     }
-    try { buildRequestFinancialPayload(activeFinancialData, currentBusinessStatus); }
+    try { setReviewPayload(buildPayload(buildRequestFinancialPayload(activeFinancialData, currentBusinessStatus))); }
     catch (error) { toast.error(error instanceof Error ? error.message : "재무 정보를 확인해 주세요."); return; }
     const deadlineValidationMessage = getDeadlineValidationMessage();
     if (deadlineValidationMessage) {
@@ -1329,73 +1373,14 @@ export function CreateProject() {
       ].filter((row) => row.value)
     : [
         { label: "진단 분야", value: selectedIndustryLabel },
-        ...(industry === "electrical" && electricalDiagnosisPurpose
-          ? [{ label: "진단 목적", value: electricalDiagnosisPurposeOptions.find((option) => option.value === electricalDiagnosisPurpose)?.label ?? electricalDiagnosisPurpose }]
-          : []),
-        ...(fieldRegistrationStatus
-          ? [{ label: "등록 보유 여부", value: registrationStatusLabels[fieldRegistrationStatus] ?? fieldRegistrationStatus }]
-          : []),
-        ...(fieldPurpose
-          ? [{
-              label: industry === "national-heritage" ? "국가유산수리업 구분" : "진단 목적",
-              value: (() => {
-                const nationalHeritagePurpose = nationalHeritagePurposeOptions.find((option) => option.value === fieldPurpose);
-                const firePurpose = fireDiagnosisPurposeOptions.find((option) => option.value === fieldPurpose);
-                const forestryPurpose = forestryDiagnosisPurposeOptions.find((option) => option.value === fieldPurpose);
-                return nationalHeritagePurpose
-                  ? nationalHeritagePurpose.label
-                  : firePurpose
-                    ? firePurpose.label
-                  : forestryPurpose
-                    ? forestryPurpose.label
-                  : commonExistingRegistrationPurposes.find((option) => option.value === fieldPurpose)?.label ?? fieldPurpose;
-              })(),
-            }]
-          : []),
-        ...(industry === "fire" && fireContractorType
-          ? [
-              {
-                label: "소방시설공사업 구분",
-                value: fireContractorTypes.find((option) => option.value === fireContractorType)?.label ?? fireContractorType,
-              },
-              ...(selectedFireFields.length > 0
-                ? [{
-                    label: "분야 구분",
-                    value: selectedFireFields.map((value) => fireFieldOptions.find((option) => option.value === value)?.label ?? value).join(", "),
-                  }]
-                : []),
-            ]
-          : []),
-        ...(industry === "forestry" && selectedForestryFields.length > 0
-          ? [{
-              label: "산림사업 분야",
-              value: selectedForestryFields.map((value) => forestryFieldOptions.find((option) => option.value === value)?.label ?? value).join(", "),
-            }]
-          : []),
-        ...(industry === "national-heritage" && nationalHeritageBusiness
-          ? [{
-              label: "진단 대상 업종",
-              value: nationalHeritageBusiness === generalNationalHeritageBusiness.value
-                ? generalNationalHeritageBusiness.label
-                : specialtyNationalHeritageBusinesses.find((option) => option.value === nationalHeritageBusiness)?.label ?? nationalHeritageBusiness,
-            }]
-          : []),
-        ...(industry === "pharmaceutical" && pharmaceuticalTargetBusiness
-          ? [
-              {
-                label: "진단 대상 업종",
-                value: pharmaceuticalTargetBusinesses.find((option) => option.value === pharmaceuticalTargetBusiness)?.label ?? pharmaceuticalTargetBusiness,
-              },
-              ...(pharmaceuticalDiagnosisPurpose
-                ? [{
-                    label: "진단 목적",
-                    value: pharmaceuticalDiagnosisPurposes.find((option) => option.value === pharmaceuticalDiagnosisPurpose)?.label ?? pharmaceuticalDiagnosisPurpose,
-                  }]
-                : []),
-            ]
-          : []),
-        ...(customIndustryName.trim() ? [{ label: "입력 업종", value: customIndustryName.trim() }] : []),
-      ];
+        { label: "등록 목적", value: reviewPayload ? ({ REQUIRED_LICENSE: "필요 면허", STATUS_INVESTIGATION: "실태조사 대응", ETC: "기타 진단" })[reviewPayload.purpose] : "" },
+        { label: "등록 구분", value: reviewPayload?.category === "ADD" ? "업종 추가" : reviewPayload?.category === "NEW" ? "신규 등록" : "" },
+        { label: "필요 면허", value: reviewPayload?.requiredLicense ?? "" },
+        { label: "현재 사업", value: reviewPayload?.currentIndustryStatus ? ({ NONE: "없음", CONSTRUCTION_RELATED: "건설업 관련", NON_CONSTRUCTION_RELATED: "건설업 외" })[reviewPayload.currentIndustryStatus] : "" },
+        { label: "현재 업종명", value: reviewPayload?.currentIndustryDetail ?? "" },
+        { label: "보유 면허", value: reviewPayload?.heldLicense ?? "" },
+        { label: "진단 사유", value: reviewPayload?.diagnosisReasonDetail ?? "" },
+      ].filter(row => row.value);
   const financialReviewRows = [
     {
       label: currentBusinessStatus === "startup" ? "예정 자본금" : "자본금",
@@ -1430,12 +1415,12 @@ export function CreateProject() {
       <form onSubmit={handleSubmit} className={`request-form bg-white rounded-2xl shadow-sm border border-gray-100 space-y-8 ${isReviewing ? "p-4 sm:p-6" : "p-8"}`}>
         {isReviewing ? (
           <div className="space-y-3">
-            <p role="status" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">업종별 세부 조건 일부와 희망 마감은 아직 저장을 지원하지 않습니다. 기본 의뢰 정보 등록 후 상세 내용을 다시 확인해 주세요.</p>
+            {industry === "construction" && <p role="status" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">업종별 세부 조건 일부와 희망 마감은 아직 저장을 지원하지 않습니다. 기본 의뢰 정보 등록 후 상세 내용을 다시 확인해 주세요.</p>}
             <ReviewCard title="사업 정보" rows={businessReviewRows} onEdit={() => editReviewSection(businessSectionRef, true)} />
             <ReviewCard title="진단 정보" rows={diagnosisReviewRows} onEdit={() => editReviewSection(diagnosisSectionRef, true)} />
             <ReviewCard title="재무 정보" rows={financialReviewRows} onEdit={() => editReviewSection(financialSectionRef)} />
             <ReviewCard title="희망 마감 미리보기 · 저장되지 않음" rows={deadlineReviewRows} onEdit={() => editReviewSection(deadlineSectionRef)} />
-            {otherReviewRows.length > 0 && (
+            {industry === "construction" && otherReviewRows.length > 0 && (
               <ReviewCard title="기타 정보" rows={otherReviewRows} onEdit={() => editReviewSection(otherInfoSectionRef, true)} />
             )}
 
@@ -1487,9 +1472,9 @@ export function CreateProject() {
             disabled={!currentBusinessStatus}
           />
         </FormSection>
-        {industry && !SUPPORTED_REQUEST_INDUSTRIES.has(industry) && (
+        {restriction && (
           <p role="status" className="mt-3 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-800">
-            {UNSUPPORTED_INDUSTRY_MESSAGE} 업종별 입력 항목은 미리 확인할 수 있지만 의뢰 등록은 아직 되지 않습니다.
+            {restriction}
           </p>
         )}
         {showForestryIndividualNotice && (
@@ -1683,7 +1668,7 @@ export function CreateProject() {
                 />
               )}
 
-              <div ref={otherInfoSectionRef} className="space-y-2 pt-2 scroll-mt-6">
+              {showPurposeNote && <div ref={otherInfoSectionRef} className="space-y-2 pt-2 scroll-mt-6">
                 <Label htmlFor="electrical-purpose-details" className="text-sm font-medium text-gray-700">
                   {currentBusinessStatus === "startup"
                     ? "추가로 전달할 내용이 있다면 입력해 주세요 (선택)"
@@ -1699,7 +1684,7 @@ export function CreateProject() {
                     : "예: 법인합병, 분할, 변경 관련 진단, 행정기관 제출용 등"}
                   className="min-h-20 resize-none"
                 />
-              </div>
+              </div>}
             </FormSection>
           </div>
         )}
@@ -1824,7 +1809,7 @@ export function CreateProject() {
                       value={fieldPurpose}
                       onChange={handleFieldPurposeChange}
                     />
-                    <div className="space-y-2 pt-2">
+                    {showPurposeNote && <div className="space-y-2 pt-2">
                       <Label htmlFor="fire-purpose-other" className="text-sm font-medium text-gray-700">
                         그 외 목적이 있다면 직접 입력해 주세요 <span className="font-normal text-gray-500">(선택)</span>
                       </Label>
@@ -1836,7 +1821,7 @@ export function CreateProject() {
                         placeholder="예: 행정기관 제출용, 법인 변경, 기타 등록 관련 진단 등"
                         className="min-h-20 resize-none"
                       />
-                    </div>
+                    </div>}
                   </FormSection>
                 )}
               </div>
@@ -1864,7 +1849,7 @@ export function CreateProject() {
                         setPharmaceuticalDiagnosisPurpose(value);
                       }}
                     />
-                    <div className="space-y-2 pt-2">
+                    {showPurposeNote && <div className="space-y-2 pt-2">
                       <Label htmlFor="pharmaceutical-purpose-other" className="text-sm font-medium text-gray-700">
                         그 외 목적이 있다면 직접 입력해 주세요 <span className="font-normal text-gray-500">(선택)</span>
                       </Label>
@@ -1876,7 +1861,7 @@ export function CreateProject() {
                         placeholder="예: 합병 관련 진단, 행정기관 제출용, 등록기준 충족 여부 확인 등"
                         className="min-h-20 resize-none"
                       />
-                    </div>
+                    </div>}
                   </FormSection>
                 )}
               </div>
@@ -1955,11 +1940,11 @@ export function CreateProject() {
               </FormSection>
             )}
 
-            {fieldRegistrationStatus === "yes" && !["national-heritage", "pharmaceutical", "fire", "forestry"].includes(industry) && (
+            {(fieldRegistrationStatus === "yes" || (industry === "information" && fieldRegistrationStatus === "unsure")) && !["national-heritage", "pharmaceutical", "fire", "forestry"].includes(industry) && (
               <FormSection label="의뢰 목적">
                 <ChoiceButtonGroup
                   columnsClassName="grid-cols-2 md:grid-cols-4"
-                  options={commonExistingRegistrationPurposes}
+                  options={fieldRegistrationStatus === "unsure" ? [{ label: "면허 취득", value: "license" }, ...commonExistingRegistrationPurposes] : commonExistingRegistrationPurposes}
                   value={fieldPurpose}
                   onChange={handleFieldPurposeChange}
                 />
@@ -2000,6 +1985,31 @@ export function CreateProject() {
           </>
         )}
 
+        {industry === "information" && fieldPurpose === "other" && (
+          <FormSection label="진단 목적 상세">
+            <Input aria-label="진단 목적 상세" value={customDiagnosisDetails} onChange={e => setCustomDiagnosisDetails(e.target.value)} />
+          </FormSection>
+        )}
+        {!restriction && isSelectionComplete && isLicenseRequest && currentBusinessStatus !== "startup" && (
+          <div className="space-y-6">
+            {industry !== "electrical" && <FormSection label="면허 등록 구분">
+              <ChoiceButtonGroup columnsClassName="grid-cols-2" options={[{ label: "신규 등록", value: "NEW" }, { label: "업종 추가", value: "ADD" }]}
+                value={licenseCategory} onChange={setLicenseCategory} />
+            </FormSection>}
+            {hasExistingBusiness && <FormSection label="운영 중인 사업의 건설업 관련 여부">
+              <ChoiceButtonGroup columnsClassName="grid-cols-2" options={[{ label: "건설업 관련", value: "CONSTRUCTION_RELATED" }, { label: "건설업 외", value: "NON_CONSTRUCTION_RELATED" }]}
+                value={currentSector} onChange={value => { setCurrentSector(value); setCurrentSectorDetail(""); }} />
+              <Label htmlFor="current-sector-detail">현재 운영 중인 업종명</Label>
+              <Input id="current-sector-detail" value={currentSectorDetail} onChange={e => setCurrentSectorDetail(e.target.value)} />
+            </FormSection>}
+          </div>
+        )}
+        {selectedPurpose === "survey" && industry === "electrical" && (
+          <FormSection label="실태조사 대상 보유 면허">
+            <Input aria-label="실태조사 대상 보유 면허" maxLength={100} value={heldLicense} onChange={e => setHeldLicense(e.target.value)} />
+          </FormSection>
+        )}
+        {purposeMessage && <p role="status" className="text-sm text-amber-900">{purposeMessage}</p>}
         {industry !== "construction" && isSelectionComplete && (
           <div ref={financialSectionRef} className="space-y-8 scroll-mt-6">
             <AssetScaleField
