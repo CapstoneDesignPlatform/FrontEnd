@@ -4,6 +4,7 @@ export interface AdminClientSummary {
   userId: number;
   name: string;
   email: string;
+  phone?: string | null;
   companyName: string | null;
   businessNumber: string | null;
   createdAt: string;
@@ -18,6 +19,9 @@ export interface AdminAnnouncementSummary {
   purpose: string;
   industry: string;
   status: string;
+  progressStep?: string | null;
+  businessNumber?: string | null;
+  clientContact?: string | null;
   bidCount: number;
   createdAt: string;
 }
@@ -51,7 +55,7 @@ export const getAnnouncementsByClient = async (userId: number) => {
 
 export const getAnnouncementDetail = async (announcementCode: string) => {
   const response = await userInstance.get(
-    `/admin/announcements/${announcementCode}`,
+    `/admin/announcements/${encodeURIComponent(announcementCode)}`,
   );
   return response.data;
 };
@@ -61,8 +65,18 @@ export const updateAnnouncementStatus = async (
   status: string,
 ) => {
   const response = await userInstance.patch(
-    `/admin/announcements/${announcementCode}/status`,
+    `/admin/announcements/${encodeURIComponent(announcementCode)}/status`,
     { status },
   );
   return response.data;
 };
+
+export interface AdminAnnouncementDetail {
+  id: number; announcementCode: string; companyName: string | null; clientName: string | null;
+  clientContact: string | null; businessNumber: string | null; address: string | null; email: string | null;
+  purpose: string; industry: string; businessOwnerType: string; requiredLicense: string | null;
+  capital: number | string | null; capitalScale: number | string | null; status: string;
+  progressStep: string | null; createdAt: string | null;
+  bids: Array<{ bidId: number; expertName: string | null; expertCompany: string | null;
+    expertContact: string | null; bidAmount: number | string | null; bidStatus: string; submittedAt: string | null }>;
+}

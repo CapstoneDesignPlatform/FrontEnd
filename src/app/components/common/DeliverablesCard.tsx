@@ -1,5 +1,6 @@
 import { CheckCircle2, CircleAlert, CloudUpload, Download, FileText, FolderOpen, History, MessageSquare, X } from 'lucide-react';
 import { useId, useMemo, useRef, useState } from 'react';
+import { DOCUMENT_FILE_ACCEPT, validateDocumentFiles as validate } from '../../utils/documentFiles';
 import { ApiError } from '../../../api/apiClient';
 import { categories, deliverablesApi, reviewLabels, type Revision, type Viewer } from '../../../api/deliverables';
 import { useAsyncData } from '../../hooks/useAsyncData';
@@ -16,19 +17,12 @@ type Props = {
   completedAt?: string | null;
   reload: () => void;
 };
-const limit = 50 * 1024 * 1024;
-function validate(files: File[]) {
-  if (!files.length || files.length > 10) throw new Error('파일을 1개 이상 10개 이하로 선택해 주세요.');
-  if (files.some(f => !f.size)) throw new Error('빈 파일은 등록할 수 없습니다.');
-  if (files.reduce((n, f) => n + f.size, 0) > limit) throw new Error('파일 합계는 50 MB까지 가능합니다.');
-}
-
 function ReplaceFile({ revision, onSubmit }: { revision: boolean; onSubmit: (file: File) => void }) {
   const picker = useRef<HTMLInputElement>(null);
   const [selected, setSelected] = useState<File | null>(null);
   const [error, setError] = useState('');
   return <div className="space-y-2">
-    <input ref={picker} type="file" hidden onChange={event => {
+    <input ref={picker} type="file" accept={DOCUMENT_FILE_ACCEPT} hidden onChange={event => {
       const file = event.target.files?.[0];
       event.target.value = '';
       if (!file) return;
@@ -170,7 +164,7 @@ function FilePanel({ code, viewer, step, completionNote, completedAt, reload }: 
       </article>)}
       {drafting && <>
         <section aria-label="초안 파일 등록" className="space-y-3">
-          <input ref={picker} type="file" multiple hidden onChange={event => {
+          <input ref={picker} type="file" accept={DOCUMENT_FILE_ACCEPT} multiple hidden onChange={event => {
             addFiles(Array.from(event.target.files ?? []));
             event.target.value = '';
           }} />
@@ -186,7 +180,7 @@ function FilePanel({ code, viewer, step, completionNote, completedAt, reload }: 
             <span className="flex size-12 shrink-0 items-center justify-center rounded-xl border border-blue-100 bg-white text-blue-600 shadow-sm"><CloudUpload aria-hidden="true" className="size-6" /></span>
             <span className="flex-1"><span className="block font-semibold text-slate-900">초안 파일 업로드</span>
               <span className="mt-1 block text-sm text-slate-600">파일을 끌어다 놓거나 선택하세요.</span>
-              <span className="mt-1 block text-xs text-slate-500">한 번에 최대 10개 · 합계 50 MB</span>
+              <span className="mt-1 block text-xs text-slate-500">PDF·JPG·PNG · 파일당 10 MiB · 최대 10개 · 합계 50 MiB</span>
             </span>
             <span className="inline-flex items-center gap-2 rounded-md border border-blue-200 bg-white px-3 py-2 text-sm font-medium text-blue-700"><FolderOpen aria-hidden="true" className="size-4" />파일 선택</span>
           </button>

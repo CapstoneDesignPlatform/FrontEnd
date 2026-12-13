@@ -43,7 +43,7 @@ export function ProjectSuccess() {
                 </li>
                 <li className="flex items-start gap-2">
                   <span className="text-blue-600 font-bold">4.</span>
-                  <span>{isLoggedIn ? "전문가 후보와 제안 금액을 비교할 수 있으며, 선정 확정 기능은 준비 중입니다." : "입찰을 마감한 뒤 전문가를 선정할 수 있습니다."}</span>
+                  <span>입찰을 마감한 뒤 제안을 비교하고, 협의한 금액으로 전문가 선정을 확정할 수 있습니다.</span>
                 </li>
               </ul>
             </div>

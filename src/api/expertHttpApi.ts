@@ -43,6 +43,7 @@ export const expertHttpApi: ExpertApi = {
 
   async getExpertJobs(query = { page: 1, size: 20, sort: "posted_at_desc" as const }) {
     const response = await apiClient.get<JobPostListResponseDto>("/expert/job-posts", {
+      signal: query.signal,
       query: {
         page: query.page,
         size: query.size,

@@ -1,3 +1,4 @@
+import { announcementCapital } from '../../../api/clientAnnouncementsModel';
 import { DeliverablesCard } from '../../components/common/DeliverablesCard';
 import { ServiceSettlementCard } from '../../components/common/ServiceSettlementCard';
 import { clientProgressSteps } from "../../../api/clientAnnouncementsModel";
@@ -33,9 +34,9 @@ function DetailContent({ code }: { code: string }) {
       {project.status !== "CANCELLED" && <DeliverablesCard code={code} viewer="member" step={project.progress_step ?? 0} completionNote={project.service_completion_note} completedAt={project.service_completed_at} reload={reload} />}
       <RequestTitleCard status={announcementStatus(project)} title={announcementTitle(project)} code={project.announcement_code} registeredAt={project.registered_at} />
       <div className="grid gap-6 lg:grid-cols-2"><InfoCard title="의뢰 정보" fields={[
-        ['업종', project.industry], ['의뢰 목적', project.purpose], ['필요 면허', project.required_license], ['사업자 유형', project.business_owner_type], ['현재 업종', project.current_industry], ['자본 규모', formatAmount(project.capital_scale, '억원')],
+        ['업종', project.industry], ['의뢰 목적', project.purpose], ['필요 면허', project.required_license], ['사업자 유형', project.business_owner_type], ['현재 업종', project.current_industry], ['총자산', formatAmount(project.capital_scale, '억원')],
       ]} /><InfoCard title="의뢰 기업 정보" fields={[
-        ['회사명', project.client_info.company_name], ['사업자등록번호', project.client_info.business_number], ['대표자', project.client_info.representative_name], ['주소', project.client_info.address], ['연락처', project.client_info.contact], ['이메일', project.client_info.email], ['설립일', project.client_info.founded_date], ['자본금', formatAmount(project.client_info.capital, '억원')],
+        ['회사명', project.client_info.company_name], ['사업자등록번호', project.client_info.business_number], ['대표자', project.client_info.representative_name], ['주소', project.client_info.address], ['연락처', project.client_info.contact], ['이메일', project.client_info.email], ['설립일', project.client_info.founded_date], ['자본금', formatAmount(announcementCapital(project), '억원')],
       ]} /></div>
       <Card>
         <CardHeader><CardTitle>{hasSelection ? '선정 전문가' : '입찰·선정 정보'}</CardTitle></CardHeader>

@@ -135,8 +135,8 @@ export function AdminDocumentVerification({ detail, fileId, onConflict }: {
           <thead><tr className="bg-slate-100 text-left"><th className="p-2">항목</th><th className="p-2">추출 후보</th><th className="p-2">등록 정보</th><th className="p-2">비교</th><th className="p-2">추출 상태</th></tr></thead>
           <tbody>{result.fields.map((field) => <tr key={field.field} className="border-t align-top">
             <th scope="row" className="p-2 text-left font-medium">{field.label}</th>
-            <td className="p-2 break-words">{field.extractedValue ?? "—"}{field.candidates.length > 1 && <ul className="mt-1 list-disc pl-4">{field.candidates.map((candidate, index) => <li key={`${candidate.lineNumber}:${index}`}>{candidate.value ?? "읽을 수 없는 후보"} · {candidate.reason ?? `문서 ${candidate.lineNumber}행`}</li>)}</ul>}{field.candidates.length > 0 && <p className="mt-1 text-slate-500">근거: {field.candidates.map(candidate => `문서 ${candidate.lineNumber}행`).join(", ")}</p>}</td>
-            <td className="p-2 break-words">{field.submittedValue ?? "미입력"}</td>
+            <td className="p-2 break-words">{field.extractedValue ?? "추출값 없음"}{field.candidates.length > 1 && <ul className="mt-1 list-disc pl-4">{field.candidates.map((candidate, index) => <li key={`${candidate.lineNumber}:${index}`}>{candidate.value ?? "읽을 수 없는 후보"} · {candidate.reason ?? `문서 ${candidate.lineNumber}행`}</li>)}</ul>}{field.candidates.length > 0 && <p className="mt-1 text-slate-500">근거: {field.candidates.map(candidate => `문서 ${candidate.lineNumber}행`).join(", ")}</p>}</td>
+            <td className="p-2 break-words">{field.submittedValue || "미등록"}</td>
             <td className="p-2">{comparisonLabels[field.comparisonStatus]}</td>
             <td className="p-2">{extractionLabels[field.extractionStatus]}</td>
           </tr>)}</tbody>

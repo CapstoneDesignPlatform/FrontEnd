@@ -1,3 +1,4 @@
+import { announcementCapital } from '../../../api/clientAnnouncementsModel';
 import { ServiceSettlementCard } from '../../components/common/ServiceSettlementCard';
 import { DeliverablesCard } from '../../components/common/DeliverablesCard';
 import { clientProgressSteps } from "../../../api/clientAnnouncementsModel";
@@ -109,7 +110,7 @@ function GuestRequestContent({ code }: { code: string }) {
                 ["필요 면허", project.required_license],
                 ["사업자 유형", project.business_owner_type],
                 ["현재 업종", project.current_industry],
-                ["자본 규모", formatAmount(project.capital_scale, "억원")],
+                ["총자산", formatAmount(project.capital_scale, "억원")],
               ]}
             />
             <InfoCard
@@ -124,7 +125,7 @@ function GuestRequestContent({ code }: { code: string }) {
                 ["설립일", project.client_info.founded_date],
                 ["웹사이트", project.client_info.website],
                 ["회사 설명", project.client_info.description],
-                ["자본금", formatAmount(project.client_info.capital, "억원")],
+                ["자본금", formatAmount(announcementCapital(project), "억원")],
               ]}
             />
           </div>

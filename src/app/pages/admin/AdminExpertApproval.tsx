@@ -15,7 +15,7 @@ import { useAsyncAction } from "../../hooks/useAsyncAction";
 const statusLabels: Record<string, string> = {
   NOT_SUBMITTED: "미신청", PENDING: "승인 대기", APPROVED: "승인 완료", REJECTED: "반려",
 };
-const display = (value: unknown) => value === null || value === undefined || value === "" ? "미제공" : String(value);
+const display = (value: unknown) => value === null || value === undefined || value === "" ? "미등록" : String(value);
 
 export function AdminExpertApproval() {
   const { id } = useParams();
@@ -107,16 +107,17 @@ function ApprovalScreen({ id }: { id?: string }) {
       const { detail, certificates, business } = review;
       const rows = [
         ["항목", "내용"], ["사용자 ID", detail.userId], ["전문가 프로필 ID", detail.expertProfileId],
+        ["이름", display(detail.name)], ["휴대전화", display(detail.phone)],
         ["이메일", detail.email], ["전문분야", display(detail.expertField)],
         ["인증 상태", statusLabels[detail.verificationStatus]], ["프로필 등록일", display(detail.createdAt)],
         ["프로필 수정일", display(detail.updatedAt)], ["상호명", display(business.companyName)],
         ["대표자명", display(business.representativeName)], ["사업자등록번호", display(business.businessNumber)],
-        ["사업자등록증 파일 ID", business.fileId],
+        ["개업일", display(business.openingDate)], ["사업자등록증 파일 ID", business.fileId],
       ];
       XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), "신청자정보");
       XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([
-        ["자격증 ID", "파일 ID", "소유자명", "자격증 종류 코드", "자격증 번호", "등록 날짜(issueDate)", "등록일"],
-        ...certificates.map(c => [c.certificateId, c.fileId, display(c.ownerName), display(c.certificateTypeCode), display(c.certificateNumber), display(c.issueDate), display(c.createdAt)]),
+        ["자격증 ID", "파일 ID", "소유자명", "자격증 종류 코드", "자격증 번호", "발급일", "만료일", "등록일"],
+        ...certificates.map(c => [c.certificateId, c.fileId, display(c.ownerName), display(c.certificateTypeCode), display(c.certificateNumber), display(c.issueDate), display(c.expiryDate), display(c.createdAt)]),
       ]), "자격증정보");
       XLSX.writeFile(wb, `전문가심사_${detail.userId}.xlsx`);
     } catch {
@@ -146,6 +147,7 @@ function ApprovalScreen({ id }: { id?: string }) {
           <CardContent>
             <InfoRows rows={[
               ["사용자 ID", review.detail.userId], ["전문가 프로필 ID", review.detail.expertProfileId],
+              ["이름", review.detail.name], ["휴대전화", review.detail.phone],
               ["이메일", review.detail.email], ["전문분야", review.detail.expertField],
               ["프로필 등록일", review.detail.createdAt], ["프로필 수정일", review.detail.updatedAt],
               ["신청일", review.detail.appliedAt], ["심사일", review.detail.reviewedAt],
@@ -159,18 +161,17 @@ function ApprovalScreen({ id }: { id?: string }) {
           <CardContent className="space-y-4">
             {review.certificates.length === 0 && <p className="text-sm text-amber-700">등록된 자격증이 없습니다. 심사에 필요한 서류를 확인할 수 없습니다.</p>}
             {review.certificates.map(c => <div key={`${c.certificateId}:${c.fileId}:${review.detail.reviewVersion}`} className="rounded-md border p-3">
-              <InfoRows rows={[["자격증 ID", c.certificateId], ["소유자명", c.ownerName], ["종류 코드", c.certificateTypeCode], ["자격증 번호", c.certificateNumber], ["등록 날짜 (issueDate)", c.issueDate], ["등록일", c.createdAt], ["첨부 파일 ID", c.fileId]]} />
+              <InfoRows rows={[["자격증 ID", c.certificateId], ["소유자명", c.ownerName], ["면허 종류", c.certificateName || c.certificateTypeCode], ["자격증 번호", c.certificateNumber], ["발급일", c.issueDate], ["만료일", c.expiryDate], ["등록일", c.createdAt], ["첨부 파일 ID", c.fileId]]} />
               <AdminReviewDocument detail={review.detail} fileId={c.fileId} onAccess={refreshHistory} onConflict={conflict}
                 onConfirm={review.detail.verificationStatus === "PENDING" ? confirmDocument : undefined} disabled={deciding} />
               <AdminDocumentVerification key={`${c.fileId}:${review.detail.reviewVersion}`} detail={review.detail} fileId={c.fileId} onConflict={conflict} />
             </div>)}
-            <p className="text-xs text-slate-500">날짜는 서버의 issueDate 값입니다. 발급일·유효기간 구분은 확인이 필요합니다.</p>
           </CardContent>
         </Card>
         <Card>
           <CardHeader><CardTitle>사업자등록 정보</CardTitle></CardHeader>
           <CardContent>
-            <InfoRows rows={[["상호명", review.business.companyName], ["대표자명", review.business.representativeName], ["사업자등록번호", review.business.businessNumber], ["등록일", review.business.createdAt], ["수정일", review.business.updatedAt], ["첨부 파일 ID", review.business.fileId]]} />
+            <InfoRows rows={[["상호명", review.business.companyName], ["대표자명", review.business.representativeName], ["사업자등록번호", review.business.businessNumber], ["개업일", review.business.openingDate], ["등록일", review.business.createdAt], ["수정일", review.business.updatedAt], ["첨부 파일 ID", review.business.fileId]]} />
             <AdminReviewDocument key={`${review.business.fileId}:${review.detail.reviewVersion}`}
               detail={review.detail} fileId={review.business.fileId} onAccess={refreshHistory} onConflict={conflict}
               onConfirm={review.detail.verificationStatus === "PENDING" ? confirmDocument : undefined} disabled={deciding} />

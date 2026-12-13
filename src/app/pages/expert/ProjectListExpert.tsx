@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Bell,
   ChevronLeft,
@@ -12,8 +12,6 @@ import {
 import { getExpertJobs } from "../../../api/expert";
 import type {
   ExpertJobListItemVM,
-  ExpertJobListResultVM,
-  JobPostSort,
 } from "../../../types/expert";
 import { AsyncStateCard } from "../../components/common/AsyncStateCard";
 import { JobTable } from "../../components/expert/JobTable";
@@ -22,17 +20,8 @@ import { Button } from "../../components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../../components/ui/card";
 import { Input } from "../../components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../../components/ui/select";
-import { useAsyncData } from "../../hooks/useAsyncData";
+import { loadExpertJobCatalog } from "../../utils/expertJobCatalog";
 
-const emptyProjects: ExpertJobListItemVM[] = [];
-const emptyProjectResult: ExpertJobListResultVM = {
-  hasNext: false,
-  items: emptyProjects,
-  page: 1,
-  size: 20,
-  totalCount: 0,
-  totalPages: 1,
-};
 type ProjectSortKey =
   | "postedDateDesc"
   | "postedDateAsc"
@@ -53,20 +42,22 @@ export function ProjectListExpert() {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
   const [sortKey, setSortKey] = useState<ProjectSortKey>("postedDateDesc");
-  const loadProjects = useCallback(
-    () =>
-      getExpertJobs({
-        page,
-        size: pageSize,
-        sort: getApiSort(sortKey),
-      }),
-    [page, pageSize, sortKey],
-  );
-  const { data, error, isLoading } = useAsyncData(loadProjects, {
-    initialData: emptyProjectResult,
-    keepPreviousData: true,
-  });
-  const projects = data?.items ?? [];
+  const [projects, setProjects] = useState<ExpertJobListItemVM[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<Error | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
+  const [showNotificationInfo, setShowNotificationInfo] = useState(false);
+  useEffect(() => {
+    const controller = new AbortController();
+    setIsLoading(true);
+    setError(null);
+    setProjects([]);
+    loadExpertJobCatalog(getExpertJobs, controller.signal)
+      .then(items => { if (!controller.signal.aborted) setProjects(items); })
+      .catch(reason => { if (!controller.signal.aborted) setError(reason instanceof Error ? reason : new Error('의뢰 목록을 불러오지 못했습니다.')); })
+      .finally(() => { if (!controller.signal.aborted) setIsLoading(false); });
+    return () => controller.abort();
+  }, [reloadKey]);
   const normalizedSearchTerm = searchTerm.trim().toLowerCase();
 
   const filteredProjects = useMemo(
@@ -93,7 +84,7 @@ export function ProjectListExpert() {
       }),
     [filterType, normalizedSearchTerm, projects],
   );
-  const sortedProjects = useMemo(
+  const matchingProjects = useMemo(
     () => sortProjects(filteredProjects, sortKey),
     [filteredProjects, sortKey],
   );
@@ -105,9 +96,10 @@ export function ProjectListExpert() {
             filteredProjects.length,
         )
       : 0;
-  const currentPage = page;
-  const totalPages = Math.max(data?.totalPages ?? 1, 1);
-  const totalCount = data?.totalCount ?? 0;
+  const totalCount = matchingProjects.length;
+  const totalPages = Math.max(Math.ceil(totalCount / pageSize), 1);
+  const currentPage = Math.min(page, totalPages);
+  const sortedProjects = matchingProjects.slice((currentPage - 1) * pageSize, currentPage * pageSize);
 
   const handleSearchChange = (value: string) => {
     setSearchTerm(value);
@@ -142,13 +134,15 @@ export function ProjectListExpert() {
           <h1 className="text-3xl">의뢰 목록</h1>
         </div>
         <div className="group relative flex w-fit items-center gap-2">
-          <Button variant="outline" className="gap-2">
+          <Button variant="outline" className="gap-2" aria-expanded={showNotificationInfo} aria-controls="notification-service-info" onClick={() => setShowNotificationInfo(value => !value)}>
             <Bell className="h-4 w-4" />
             알림 서비스
           </Button>
           <button
             type="button"
-            aria-describedby="notification-service-info"
+            aria-expanded={showNotificationInfo}
+            aria-controls="notification-service-info"
+            onClick={() => setShowNotificationInfo(value => !value)}
             className="flex h-9 w-9 items-center justify-center rounded-full border border-blue-200 bg-blue-50 text-blue-700 transition-colors hover:bg-blue-100 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
           >
             <Info className="h-4 w-4" />
@@ -156,8 +150,8 @@ export function ProjectListExpert() {
           </button>
           <div
             id="notification-service-info"
-            role="tooltip"
-            className="pointer-events-none absolute left-full top-0 z-20 ml-2 w-72 translate-y-1 rounded-2xl border border-slate-200 bg-white p-4 text-sm text-slate-700 opacity-0 shadow-xl shadow-slate-900/10 transition-all group-hover:translate-y-0 group-hover:opacity-100 group-focus-within:translate-y-0 group-focus-within:opacity-100"
+            hidden={!showNotificationInfo}
+            className="absolute left-0 top-full z-20 mt-2 w-64 max-w-[calc(100vw-2rem)] rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-700 shadow-xl lg:left-auto lg:right-0"
           >
             <p className="font-semibold text-slate-950">알림 서비스</p>
             <p className="mt-1 leading-relaxed">
@@ -194,10 +188,10 @@ export function ProjectListExpert() {
             </Select>
             <div className="flex flex-wrap gap-2 text-sm text-slate-600 xl:ml-auto">
               <span className="rounded-md border bg-slate-50 px-3 py-2">
-                표시 {sortedProjects.length}건
+                검색 결과 {totalCount}건 · 전체 {projects.length}건
               </span>
               <span className="rounded-md border bg-slate-50 px-3 py-2">
-                전체 {totalCount}건
+                현재 페이지 {sortedProjects.length}건
               </span>
               <span className="rounded-md border bg-slate-50 px-3 py-2">
                 신규 {newProjectCount}건
@@ -257,7 +251,7 @@ export function ProjectListExpert() {
 
           {error ? (
             <div className="p-4">
-              <AsyncStateCard message="의뢰 목록을 불러오지 못했습니다." tone="danger" />
+              <AsyncStateCard message={error.message} tone="danger" action={<Button variant="outline" onClick={() => setReloadKey(value => value + 1)}>다시 조회</Button>} />
             </div>
           ) : null}
 
@@ -279,11 +273,11 @@ export function ProjectListExpert() {
               totalCount={totalCount}
               totalPages={totalPages}
               onNextPage={() =>
-                setPage((current) => Math.min(current + 1, totalPages))
+                setPage(Math.min(currentPage + 1, totalPages))
               }
               onPageSizeChange={handlePageSizeChange}
               onPreviousPage={() =>
-                setPage((current) => Math.max(current - 1, 1))
+                setPage(Math.max(currentPage - 1, 1))
               }
             />
           ) : null}
@@ -379,10 +373,6 @@ function sortProjects(
 
     return compareDateDesc(left.postedDate, right.postedDate);
   });
-}
-
-function getApiSort(sortKey: ProjectSortKey): JobPostSort {
-  return sortKey === "postedDateAsc" ? "posted_at_asc" : "posted_at_desc";
 }
 
 function compareDateAsc(left?: string, right?: string) {

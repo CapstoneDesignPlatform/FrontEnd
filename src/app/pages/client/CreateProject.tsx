@@ -1,5 +1,5 @@
-import { useState, useEffect, useRef, type FormEvent, type ReactNode, type RefObject } from "react";
-import { useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { useState, useEffect, useRef, useCallback, type FormEvent, type ReactNode, type RefObject } from "react";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { HelpCircle } from "lucide-react";
 import Cookies from "js-cookie";
 import { toast } from "sonner";
@@ -10,7 +10,9 @@ import { Label } from "../../components/ui/label";
 import { Textarea } from "../../components/ui/textarea";
 import { userInstance } from "../../../api/instance";
 import { shouldUseMockApi } from "../../../api/apiMode";
-import { getStoredAccessToken } from "../../../api/authTokens";
+import { getMyCompanyInfo } from "../../../api/clientCompany";
+import { useAsyncData } from "../../hooks/useAsyncData";
+import { getAuthSessionId, getStoredAccessToken } from "../../../api/authTokens";
 import { clearGuestSession, GuestApiError, guestAnnouncementActions, readGuestSession } from "../../../api/guestLookup";
 import { emptyGuestClientInfo, GuestClientFields } from "./GuestClientFields";
 import { formatGuestContact } from "../../utils/phoneVerification";
@@ -630,6 +632,16 @@ export function CreateProject() {
   const [guestPhone, setGuestPhone] = useState(() => readGuestSession()?.phone ?? "");
   const [guestClientInfo, setGuestClientInfo] = useState(emptyGuestClientInfo);
   const isLoggedIn = !guestMode && Boolean(getStoredAccessToken());
+  const loadCompany = useCallback(async () => {
+    if (!isLoggedIn) return null;
+    const session = getAuthSessionId();
+    const company = await getMyCompanyInfo();
+    if (getAuthSessionId() !== session) throw new Error('로그인 상태가 변경되었습니다. 다시 로그인해 주세요.');
+    if (company) Cookies.set('CLIENT_INFO_ID', String(company.id), { expires: 1 });
+    else Cookies.remove('CLIENT_INFO_ID');
+    return company;
+  }, [isLoggedIn]);
+  const companyCheck = useAsyncData(loadCompany);
   const submitLock = useRef(false);
   const [isReviewing, setIsReviewing] = useState(false);
   const [showSubmitConfirmation, setShowSubmitConfirmation] = useState(false);
@@ -1150,7 +1162,7 @@ export function CreateProject() {
     }
 
     // 회원: clientInfoId 필수 검증
-    const clientInfoId = Number(Cookies.get("CLIENT_INFO_ID") ?? 0);
+    const clientInfoId = companyCheck.data?.id ?? 0;
     if (isLoggedIn && (!Number.isSafeInteger(clientInfoId) || clientInfoId <= 0)) {
       toast.error("기업 정보가 없습니다. 기업 정보를 먼저 등록해주세요.");
       return;
@@ -1397,6 +1409,17 @@ export function CreateProject() {
     ...(customDiagnosisDetails.trim() ? [{ label: "추가 진단 내용", value: customDiagnosisDetails.trim() }] : []),
   ];
 
+
+  if (isLoggedIn && companyCheck.isLoading) return <p role="status" className="py-10 text-center">기업 정보를 확인하는 중입니다.</p>;
+  if (isLoggedIn && companyCheck.error) return <div role="alert" className="mx-auto max-w-xl space-y-4 py-10">
+    <p>기업 정보를 조회하지 못했습니다. {companyCheck.error.message}</p>
+    <Button variant="outline" onClick={companyCheck.reload}>다시 조회</Button>
+  </div>;
+  if (isLoggedIn && !companyCheck.data) return <div className="mx-auto max-w-xl space-y-4 py-10">
+    <h1 className="text-xl font-bold">기업 정보를 먼저 등록해 주세요</h1>
+    <p className="text-sm text-slate-600">의뢰에 사용할 기업 정보를 등록한 뒤 의뢰 작성을 계속할 수 있습니다.</p>
+    <Button asChild><Link to="/client/company-info">기업 정보 등록하기</Link></Button>
+  </div>;
 
   return (
     <div className="desktop-request max-w-6xl mx-auto py-10 px-6">

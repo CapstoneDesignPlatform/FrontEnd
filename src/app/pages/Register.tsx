@@ -272,11 +272,11 @@ export function Register() {
           <CardHeader className="text-center">
             <CardTitle className="text-2xl font-bold">{isKakao ? "카카오 회원가입" : isSocial ? "소셜 회원가입" : "회원가입"}</CardTitle>
             <CardDescription>{STEP_LABELS[step]}</CardDescription>
-            <div className="flex items-center justify-center gap-2 mt-4">
+            <div className="flex w-full items-center justify-center gap-1 mt-4 sm:gap-2">
               {Array.from({ length: totalSteps }, (_, i) => i + 1).map((num) => (
-                <div key={num} className="flex items-center">
-                  <div className={`w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold ${displayStep >= num ? "bg-primary text-white" : "bg-gray-200 text-gray-600"}`}>{num}</div>
-                  {num < totalSteps && <div className={`w-12 h-1 ${displayStep > num ? "bg-primary" : "bg-gray-200"}`} />}
+                <div key={num} className="flex min-w-0 flex-1 items-center last:flex-none">
+                  <div className={`w-8 h-8 shrink-0 rounded-full flex items-center justify-center text-sm font-bold ${displayStep >= num ? "bg-primary text-white" : "bg-gray-200 text-gray-600"}`}>{num}</div>
+                  {num < totalSteps && <div className={`mx-1 h-1 min-w-2 flex-1 sm:w-12 ${displayStep > num ? "bg-primary" : "bg-gray-200"}`} />}
                 </div>
               ))}
             </div>
@@ -286,15 +286,15 @@ export function Register() {
             {/* 1단계: 유형 선택 */}
             {step === 1 && (
               <div className="grid grid-cols-2 gap-4">
-                <button onClick={() => { verification.reset(); setUserType("client"); setStep(2); }} className="p-8 border-2 rounded-xl hover:border-blue-500 hover:bg-blue-50 transition-all text-center group">
-                  <User className="h-16 w-16 mx-auto mb-4 text-gray-400 group-hover:text-primary" />
-                  <h3 className="font-bold mb-1">의뢰인</h3>
-                  <p className="text-xs text-gray-500">서비스를 의뢰하고 싶어요</p>
+                <button onClick={() => { verification.reset(); setUserType("client"); setStep(2); }} className="min-w-0 p-3 sm:p-8 border-2 rounded-xl hover:border-blue-500 hover:bg-blue-50 transition-all text-center group">
+                  <User className="h-12 w-12 sm:h-16 sm:w-16 mx-auto mb-4 text-gray-400 group-hover:text-primary" />
+                  <h3 className="font-bold mb-1 whitespace-nowrap">의뢰인</h3>
+                  <p className="text-xs text-gray-500 break-keep">서비스를 의뢰하고 싶어요</p>
                 </button>
-                <button onClick={() => { verification.reset(); setUserType("expert"); setStep(2); }} className="p-8 border-2 rounded-xl hover:border-blue-500 hover:bg-blue-50 transition-all text-center group">
-                  <FileText className="h-16 w-16 mx-auto mb-4 text-gray-400 group-hover:text-primary" />
-                  <h3 className="font-bold mb-1">전문가</h3>
-                  <p className="text-xs text-gray-500">전문 서비스를 제공하고 싶어요</p>
+                <button onClick={() => { verification.reset(); setUserType("expert"); setStep(2); }} className="min-w-0 p-3 sm:p-8 border-2 rounded-xl hover:border-blue-500 hover:bg-blue-50 transition-all text-center group">
+                  <FileText className="h-12 w-12 sm:h-16 sm:w-16 mx-auto mb-4 text-gray-400 group-hover:text-primary" />
+                  <h3 className="font-bold mb-1 whitespace-nowrap">전문가</h3>
+                  <p className="text-xs text-gray-500 break-keep">전문 서비스를 제공하고 싶어요</p>
                 </button>
               </div>
             )}

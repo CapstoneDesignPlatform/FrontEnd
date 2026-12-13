@@ -1,3 +1,4 @@
+import { adminText } from "../../utils/adminDisplay";
 import { useParams, Link } from "react-router-dom";
 import { Download, ArrowLeft } from "lucide-react";
 import { Button } from "../../components/ui/button";
@@ -95,23 +96,19 @@ function DetailScreen({ id }: { id?: string }) {
     미신청: "bg-gray-100 text-gray-600",
   };
 
-  const cert = apiCertificates[0];
-
   const attachments = [
     ...apiCertificates.map((c) => ({
-      name: `파일 ID ${c.fileId}`,
+      name: `${c.certificateName || c.certificateTypeCode || "자격증"} · 파일 ID ${c.fileId}`,
       type: "자격증",
-      size: "-",
-      uploadedAt: "-",
+      size: null,
       fileId: c.fileId,
     })),
     ...(apiBusinessInfo
       ? [
           {
-            name: `파일 ID ${apiBusinessInfo.fileId}`,
+            name: apiBusinessInfo.fileName || `파일 ID ${apiBusinessInfo.fileId}`,
             type: "사업자등록증",
-            size: "-",
-            uploadedAt: "-",
+            size: apiBusinessInfo.fileSize != null ? `${(apiBusinessInfo.fileSize / 1024).toLocaleString("ko-KR", { maximumFractionDigits: 1 })} KB` : null,
             fileId: apiBusinessInfo.fileId,
           },
         ]
@@ -139,7 +136,7 @@ function DetailScreen({ id }: { id?: string }) {
             </Link>
           </Button>
           <h1 className="text-xl font-bold">
-            {apiDetail.name ?? "-"} 전문가 회원카드
+            {adminText(apiDetail.name)} 전문가 회원카드
           </h1>
           <span
             className={`px-2 py-0.5 rounded text-xs font-medium ${statusBadgeClass[currentStatus] ?? "bg-gray-100 text-gray-600"}`}
@@ -159,147 +156,37 @@ function DetailScreen({ id }: { id?: string }) {
       </div>
 
       <div className="flex flex-wrap gap-x-6 gap-y-1 rounded border bg-white p-3 text-sm">
-        <span>신청일 {apiDetail.appliedAt?.replace("T", " ") ?? "미제공"}</span>
-        <span>심사일 {apiDetail.reviewedAt?.replace("T", " ") ?? "미제공"}</span>
+        {apiDetail.appliedAt && <span>신청일 {apiDetail.appliedAt.replace("T", " ")}</span>}
+        {apiDetail.reviewedAt && <span>심사일 {apiDetail.reviewedAt.replace("T", " ")}</span>}
         {apiDetail.verificationStatus === "REJECTED" && apiDetail.rejectedReason && (
           <p className="basis-full whitespace-pre-wrap break-words">반려 사유: {apiDetail.rejectedReason}</p>
         )}
       </div>
       {/* 기본 정보 요약 */}
-      <div className="border border-gray-300 rounded overflow-hidden">
-        <table className="w-full text-xs border-collapse">
-          <tbody>
-            <tr className="bg-gray-50">
-              <td className="border-b border-r border-gray-300 px-3 py-1.5 font-semibold text-gray-600 whitespace-nowrap w-24">
-                이름
-              </td>
-              <td className="border-b border-r border-gray-300 px-3 py-1.5">
-                {apiDetail.name ?? "-"}
-              </td>
-              <td className="border-b border-r border-gray-300 px-3 py-1.5 font-semibold text-gray-600 whitespace-nowrap w-24">
-                신청일
-              </td>
-              <td className="border-b border-gray-300 px-3 py-1.5">{apiDetail.appliedAt?.slice(0, 10) ?? "-"}</td>
-            </tr>
-            <tr className="bg-white">
-              <td className="border-b border-r border-gray-300 px-3 py-1.5 font-semibold text-gray-600">
-                이메일
-              </td>
-              <td className="border-b border-r border-gray-300 px-3 py-1.5">
-                {apiDetail?.email ?? "-"}
-              </td>
-              <td className="border-b border-r border-gray-300 px-3 py-1.5 font-semibold text-gray-600">
-                연락처
-              </td>
-              <td className="border-b border-gray-300 px-3 py-1.5">{apiDetail.phone ?? "-"}</td>
-            </tr>
-            <tr className="bg-gray-50">
-              <td className="border-b border-r border-gray-300 px-3 py-1.5 font-semibold text-gray-600">
-                전문분야
-              </td>
-              <td className="border-b border-r border-gray-300 px-3 py-1.5">
-                {apiDetail?.expertField ?? "-"}
-              </td>
-              <td className="border-b border-r border-gray-300 px-3 py-1.5 font-semibold text-gray-600">
-                상호
-              </td>
-              <td className="border-b border-gray-300 px-3 py-1.5">
-                {apiBusinessInfo?.companyName ?? "-"}
-              </td>
-            </tr>
-            <tr className="bg-white">
-              <td className="border-b border-r border-gray-300 px-3 py-1.5 font-semibold text-gray-600">
-                휴대전화
-              </td>
-              <td className="border-b border-r border-gray-300 px-3 py-1.5">
-                -
-              </td>
-              <td className="border-b border-r border-gray-300 px-3 py-1.5 font-semibold text-gray-600">
-                사업자번호
-              </td>
-              <td className="border-b border-gray-300 px-3 py-1.5 font-mono">
-                {apiBusinessInfo?.businessNumber ?? "-"}
-              </td>
-            </tr>
-            <tr className="bg-gray-50">
-              <td className="border-r border-gray-300 px-3 py-1.5 font-semibold text-gray-600">
-                주소
-              </td>
-              <td colSpan={3} className="px-3 py-1.5">
-                -
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
+      <DetailTable rows={[
+        ["이름", apiDetail.name], ["신청일", apiDetail.appliedAt?.slice(0, 10)],
+        ["이메일", apiDetail.email], ["휴대전화", apiDetail.phone],
+        ["전문분야", apiDetail.expertField], ["상호", apiBusinessInfo?.companyName],
+        ["대표자명", apiBusinessInfo?.representativeName], ["사업자등록번호", apiBusinessInfo?.businessNumber],
+        ["개업일", apiBusinessInfo?.openingDate], ["프로필 등록일", apiDetail.createdAt?.slice(0, 10)],
+        ["회원등급", apiBusinessInfo?.membershipGrade ? ({ BUSINESS: "비즈니스", SPECIAL: "스페셜", PREMIUM: "프리미엄" } as Record<string, string>)[apiBusinessInfo.membershipGrade] || apiBusinessInfo.membershipGrade : null],
+        ["경력", apiBusinessInfo?.experienceYears != null ? `${apiBusinessInfo.experienceYears}년` : null],
+        ["선정 횟수", apiBusinessInfo?.selectedCount != null ? `${apiBusinessInfo.selectedCount}회` : null],
+        ["인증일", apiDetail.verifiedAt?.slice(0, 10)],
+      ]} />
 
       <div className="grid lg:grid-cols-3 gap-4">
         <div className="lg:col-span-2 space-y-4">
-          {/* 전문가 인증 정보 */}
-          <div className="border border-gray-300 rounded overflow-hidden">
-            <div className="bg-gray-100 px-3 py-1.5 text-xs font-semibold text-gray-700 border-b border-gray-300">
-              전문가 인증 정보
-            </div>
-            <table className="w-full text-xs border-collapse">
-              <tbody>
-                <tr className="bg-white">
-                  <td className="border-b border-r border-gray-200 px-3 py-1.5 font-semibold text-gray-600 w-28 whitespace-nowrap">
-                    면허 종류
-                  </td>
-                  <td className="border-b border-r border-gray-200 px-3 py-1.5">
-                    {cert?.certificateName ?? cert?.certificateTypeCode ?? "-"}
-                  </td>
-                  <td className="border-b border-r border-gray-200 px-3 py-1.5 font-semibold text-gray-600 w-28 whitespace-nowrap">
-                    면허 번호
-                  </td>
-                  <td className="border-b border-gray-200 px-3 py-1.5 font-mono">
-                    -
-                  </td>
-                </tr>
-                <tr className="bg-gray-50">
-                  <td className="border-b border-r border-gray-200 px-3 py-1.5 font-semibold text-gray-600">
-                    발급일
-                  </td>
-                  <td className="border-b border-r border-gray-200 px-3 py-1.5">{cert?.issueDate ?? "-"}</td>
-                  <td className="border-b border-r border-gray-200 px-3 py-1.5 font-semibold text-gray-600">
-                    만료일
-                  </td>
-                  <td className="border-b border-gray-200 px-3 py-1.5">{cert?.expiryDate ?? "-"}</td>
-                </tr>
-
-                <tr className="bg-white">
-                  <td className="border-b border-r border-gray-200 px-3 py-1.5 font-semibold text-gray-600">
-                    직책
-                  </td>
-                  <td className="border-b border-r border-gray-200 px-3 py-1.5">
-                    -
-                  </td>
-                  <td className="border-b border-r border-gray-200 px-3 py-1.5 font-semibold text-gray-600">
-                    휴대전화
-                  </td>
-                  <td className="border-b border-gray-200 px-3 py-1.5">-</td>
-                </tr>
-                <tr className="bg-gray-50">
-                  <td className="border-r border-gray-200 px-3 py-1.5 font-semibold text-gray-600">
-                    회사 주소
-                  </td>
-                  <td colSpan={3} className="px-3 py-1.5">
-                    -
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-
-          {/* 소개글 */}
-          <div className="border border-gray-300 rounded overflow-hidden">
-            <div className="bg-gray-100 px-3 py-1.5 text-xs font-semibold text-gray-700 border-b border-gray-300">
-              소개글
-            </div>
-            <div className="px-3 py-2 text-xs text-gray-700 bg-white min-h-[48px]">
-              -
-            </div>
-          </div>
+          <section className="space-y-3" aria-labelledby="expert-certificates-title">
+            <h2 id="expert-certificates-title" className="text-sm font-semibold">전문가 인증 정보 ({apiCertificates.length}건)</h2>
+            {apiCertificates.length === 0 ? <p className="rounded border bg-white p-4 text-xs text-gray-500">등록된 자격증이 없습니다.</p>
+              : apiCertificates.map(certificate => <DetailTable key={certificate.certificateId} rows={[
+                ["면허 종류", certificate.certificateName || certificate.certificateTypeCode],
+                ["면허 번호", certificate.certificateNumber],
+                ["소유자명", certificate.ownerName], ["발급일", certificate.issueDate],
+                ["만료일", certificate.expiryDate], ["서류 등록일", certificate.createdAt?.slice(0, 10)],
+              ]} />)}
+          </section>
 
           {/* 첨부 서류 */}
           <div className="border border-gray-300 rounded overflow-hidden">
@@ -309,7 +196,7 @@ function DetailScreen({ id }: { id?: string }) {
             <table className="w-full text-xs border-collapse">
               <thead>
                 <tr className="bg-gray-50">
-                  {["파일 정보", "종류", "크기", "업로드일시", "다운로드"].map(
+                  {["파일 정보", "종류", "다운로드"].map(
                     (h) => (
                       <th
                         key={h}
@@ -324,7 +211,7 @@ function DetailScreen({ id }: { id?: string }) {
               <tbody>
                 {attachments.length === 0 ? (
                   <tr>
-                    <td colSpan={5} className="text-center py-4 text-gray-400">
+                    <td colSpan={3} className="text-center py-4 text-gray-400">
                       첨부파일 없음
                     </td>
                   </tr>
@@ -336,15 +223,10 @@ function DetailScreen({ id }: { id?: string }) {
                     >
                       <td className="border-b border-r border-gray-200 px-2 py-1">
                         {f.name}
+                        {f.size && <span className="ml-2 text-gray-500">{f.size}</span>}
                       </td>
                       <td className="border-b border-r border-gray-200 px-2 py-1 whitespace-nowrap">
                         {f.type}
-                      </td>
-                      <td className="border-b border-r border-gray-200 px-2 py-1 whitespace-nowrap">
-                        {f.size}
-                      </td>
-                      <td className="border-b border-r border-gray-200 px-2 py-1 whitespace-nowrap">
-                        {f.uploadedAt}
                       </td>
                       <td className="border-b border-gray-200 px-2 py-1">
                         <AdminReviewDocument key={`${f.fileId}:${apiDetail.reviewVersion}`}
@@ -371,4 +253,21 @@ function DetailScreen({ id }: { id?: string }) {
       <AdminReviewHistory userId={apiDetail.userId} refresh={historyRefresh} />
     </div>
   );
+}
+
+function DetailTable({ rows }: { rows: Array<[string, string | number | null | undefined]> }) {
+  return <div className="overflow-x-auto rounded border border-gray-300">
+    <table className="w-full border-collapse text-xs"><tbody>
+      {Array.from({ length: Math.ceil(rows.length / 2) }, (_, index) => <tr key={index} className={index % 2 ? "bg-white" : "bg-gray-50"}>
+        {rows.slice(index * 2, index * 2 + 2).map(([label, value]) => <InfoCells key={label} label={label} value={value} />)}
+      </tr>)}
+    </tbody></table>
+  </div>;
+}
+
+function InfoCells({ label, value }: { label: string; value: string | number | null | undefined }) {
+  return <>
+    <th scope="row" className="w-24 whitespace-nowrap border-b border-r border-gray-300 px-3 py-1.5 text-left font-semibold text-gray-600">{label}</th>
+    <td className="break-words border-b border-r border-gray-300 px-3 py-1.5 last:border-r-0">{adminText(value)}</td>
+  </>;
 }

@@ -12,6 +12,7 @@ interface Client {
   company: string;
   businessNumber: string;
   email: string;
+  phone: string;
   registeredAt: string;
 }
 
@@ -24,11 +25,12 @@ interface ClientPage {
 function mapToClient(client: AdminClientSummary): Client {
   return {
     id: client.userId,
-    name: client.name,
-    company: client.companyName ?? "-",
-    businessNumber: client.businessNumber ?? "-",
-    email: client.email,
-    registeredAt: client.createdAt?.slice(0, 10) ?? "-",
+    name: client.name || "미등록",
+    company: client.companyName || "미등록",
+    businessNumber: client.businessNumber || "미등록",
+    email: client.email || "미등록",
+    phone: client.phone || "미등록",
+    registeredAt: client.createdAt?.slice(0, 10) || "미등록",
   };
 }
 
@@ -125,22 +127,25 @@ export function AdminClientList() {
           <table className="w-full border-collapse text-xs">
             <thead>
               <tr className="bg-gray-100">
-                {["업체명", "담당자", "사업자등록번호", "이메일", "등록일", "상세"].map((heading) => (
+                {["업체명", "담당자", "사업자등록번호", "이메일", "연락처", "등록일", "상세"].map((heading) => (
                   <th key={heading} className="whitespace-nowrap border-b border-r border-gray-300 px-2 py-1.5 text-left font-semibold text-gray-700 last:border-r-0">{heading}</th>
                 ))}
               </tr>
             </thead>
             <tbody aria-busy={loading}>
               {loading ? (
-                <tr><td colSpan={6} className="py-8 text-center text-gray-500">불러오는 중…</td></tr>
+                <tr><td colSpan={7} className="py-8 text-center text-gray-500">불러오는 중…</td></tr>
+              ) : error ? (
+                <tr><td colSpan={7} className="py-8 text-center text-gray-500">목록을 조회하지 못했습니다.</td></tr>
               ) : clients.length === 0 ? (
-                <tr><td colSpan={6} className="py-8 text-center text-gray-400">검색 결과가 없습니다.</td></tr>
+                <tr><td colSpan={7} className="py-8 text-center text-gray-400">검색 결과가 없습니다.</td></tr>
               ) : clients.map((client, index) => (
                 <tr key={client.id} className={`transition-colors hover:bg-blue-50 ${index % 2 ? "bg-gray-50" : "bg-white"}`}>
                   <td className="whitespace-nowrap border-b border-r border-gray-200 px-2 py-1 font-medium">{client.company}</td>
                   <td className="whitespace-nowrap border-b border-r border-gray-200 px-2 py-1">{client.name}</td>
                   <td className="border-b border-r border-gray-200 px-2 py-1 font-mono">{client.businessNumber}</td>
                   <td className="border-b border-r border-gray-200 px-2 py-1">{client.email}</td>
+                  <td className="border-b border-r border-gray-200 px-2 py-1">{client.phone}</td>
                   <td className="whitespace-nowrap border-b border-r border-gray-200 px-2 py-1">{client.registeredAt}</td>
                   <td className="border-b border-gray-200 px-2 py-1"><Link to={`/admin/clients/${client.id}`} className="whitespace-nowrap text-blue-600 hover:underline">상세 보기</Link></td>
                 </tr>

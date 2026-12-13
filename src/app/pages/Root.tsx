@@ -10,6 +10,8 @@ import {
   ClipboardList,
   FileText,
   LogOut,
+  Menu,
+  X,
   UserRound,
 } from "lucide-react";
 import { useState, useEffect, useRef } from "react";
@@ -189,6 +191,8 @@ export function Root() {
   const navigate = useNavigate();
   const [user, setUser] = useState<AppUser | null>(null);
   const [navValue, setNavValue] = useState("");
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  useEffect(() => { setMobileMenuOpen(false); }, [location.pathname, location.search]);
 
   useEffect(() => {
     const syncLogout = () => { if (!getStoredAccessToken()) setUser(null); };
@@ -350,14 +354,6 @@ export function Root() {
                             내 입찰 목록
                           </Link>
                         </NavigationMenuItem>
-                        <NavigationMenuItem>
-                          <Link
-                            to="/community"
-                            className="text-sm px-4 py-2 hover:text-blue-600 transition-colors"
-                          >
-                            커뮤니티
-                          </Link>
-                        </NavigationMenuItem>
                       </>
                     ) : (
                       <>
@@ -435,7 +431,13 @@ export function Root() {
                 </NavigationMenu>
               </div>
 
-              <div className="flex items-center gap-4">
+              <div className={isAdminRoute ? "flex items-center gap-4" : "flex items-center gap-1 sm:gap-4"}>
+                {!isAdminRoute && !shouldShowExpertNavigation && <Button type="button" variant="ghost" size="icon"
+                  className="h-8 w-8 shrink-0 md:hidden" aria-label={mobileMenuOpen ? "메뉴 닫기" : "메뉴 열기"}
+                  aria-expanded={mobileMenuOpen} aria-controls="public-mobile-navigation"
+                  onClick={() => setMobileMenuOpen(value => !value)} onKeyDown={event => { if (event.key === 'Escape') setMobileMenuOpen(false); }}>
+                  {mobileMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+                </Button>}
                 {isAdminRoute ? (
                   <div className="flex items-center gap-2">
                     <div className="px-4 py-2 bg-blue-100 text-blue-700 rounded-md text-xs font-bold shadow-sm">
@@ -455,10 +457,10 @@ export function Root() {
                   </div>
                 ) : !user ? (
                   <>
-                    <Button asChild variant="ghost">
+                    <Button asChild variant="ghost" className="h-8 px-2 sm:h-9 sm:px-4">
                       <Link to="/login">로그인</Link>
                     </Button>
-                    <Button asChild>
+                    <Button asChild className="h-8 px-2 sm:h-9 sm:px-4">
                       <Link to="/register">회원가입</Link>
                     </Button>
                   </>
@@ -501,6 +503,17 @@ export function Root() {
               </div>
             </div>
           </div>
+          {!isAdminRoute && !shouldShowExpertNavigation && mobileMenuOpen && <nav id="public-mobile-navigation" aria-label="모바일 주요 메뉴"
+            className="grid grid-cols-2 gap-1 border-t bg-white px-4 py-3 text-sm md:hidden"
+            onKeyDown={event => { if (event.key === 'Escape') setMobileMenuOpen(false); }}>
+            {[
+              { to: '/bids/intro', label: '전문 bid 소개' }, { to: '/bids/notice', label: '공지사항' },
+              { to: '/client/start', label: '기업진단 의뢰하기' }, { to: user?.type === 'client' ? '/client/mypage' : '/check-request', label: '내 의뢰 확인하기' },
+              { to: '/bids/search-experts', label: '전문가 검색' }, { to: '/support/archive', label: '자료실' },
+              { to: '/support/faq', label: '자주하는 질문' },
+            ].map(item => <Link key={item.to} to={item.to} onClick={() => setMobileMenuOpen(false)}
+              className="rounded px-3 py-3 text-slate-700 hover:bg-blue-50 focus-visible:outline-blue-600">{item.label}</Link>)}
+          </nav>}
         </header>
         {isAdminRoute && location.pathname !== "/admin/login" && <nav aria-label="관리자 모바일 메뉴" className="flex gap-2 overflow-x-auto border-b px-4 py-3 text-sm md:hidden">{[
           { to: "/admin/projects", label: "의뢰현황 조회" },

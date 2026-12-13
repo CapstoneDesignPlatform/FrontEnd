@@ -30,7 +30,7 @@ export function BidSummary({ bids, progressStep }: { bids: AnnouncementBid[]; pr
 export function SummaryCard({ project, current = false }: { project: AnnouncementSummary; current?: boolean }) {
   const code = project.announcement_code;
   return <Card><CardHeader><div className="flex flex-wrap items-center gap-2"><Badge variant="outline">{announcementStatus(project)}</Badge><span className="text-sm text-slate-500">등록일 {project.registered_at}</span></div><CardTitle className="leading-relaxed">{announcementTitle(project)}</CardTitle></CardHeader>
-    <CardContent className="space-y-4"><dl className="grid gap-3 text-sm sm:grid-cols-2"><div><dt className="text-slate-500">사업자 유형</dt><dd>{project.business_owner_type}</dd></div><div><dt className="text-slate-500">자본 규모</dt><dd>{formatAmount(project.capital_scale, '억원')}</dd></div></dl>
+    <CardContent className="space-y-4"><dl className="grid gap-3 text-sm sm:grid-cols-2"><div><dt className="text-slate-500">사업자 유형</dt><dd>{project.business_owner_type}</dd></div><div><dt className="text-slate-500">총자산</dt><dd>{formatAmount(project.capital_scale, '억원')}</dd></div></dl>
       <details><summary className="cursor-pointer text-sm font-medium">{current ? '입찰·선정 정보' : '선정 전문가 정보'}</summary><div className="mt-3"><BidSummary progressStep={project.progress_step} bids={current ? project.bids ?? [] : project.selected_bid ? [project.selected_bid] : []} /></div></details>
       {code && current && <Button asChild><Link to={`/client/projects/${encodeURIComponent(code)}/bids`}>입찰 비교·선정</Link></Button>}
       {code ? <Button variant="outline" asChild><Link to={`/client/projects/${encodeURIComponent(code)}`}>상세보기</Link></Button> : <p className="text-sm text-slate-500">상세 조회는 준비 중입니다. 현재는 위 요약 정보를 확인할 수 있습니다.</p>}

@@ -86,7 +86,7 @@ export function SettlementAccountCard({ onAccountStateChange }: { onAccountState
   const update = (key: keyof AccountDraft, value: string) => setDraft(previous => ({ ...previous, [key]: value }));
   if (blocked) return <section className="settlement-account"><p role="alert">로그인 계정이 변경되었습니다. 화면을 새로고침해 주세요.</p></section>;
   return <section className="settlement-account" aria-labelledby={`${id}-title`}>
-    <div className="settlement-section-heading"><div className="settlement-icon"><Landmark size={21} /></div><div className="flex-1"><p className="settlement-eyebrow">PAYOUT ACCOUNT</p><h2 id={`${id}-title`}>정산받을 계좌</h2></div>{current && <span className="settlement-pill settlement-pill-green"><Check size={12} /> 등록 완료</span>}</div>
+    <div className="settlement-section-heading"><div className="settlement-icon"><Landmark size={21} /></div><div className="flex-1"><h2 id={`${id}-title`}>정산받을 계좌</h2></div>{current && <span className="settlement-pill settlement-pill-green"><Check size={12} /> 등록 완료</span>}</div>
     {isLoading && <p className="settlement-muted flex items-center gap-2" role="status"><LoaderCircle className="animate-spin" size={16} />정산 계좌를 확인하고 있어요.</p>}
     {error && <div className="settlement-callout" role="alert"><p>{accountError(error)}</p><Button size="sm" variant="outline" onClick={reload}>계좌 다시 조회</Button></div>}
     {message && <div className="settlement-success" role="status"><ShieldCheck size={18} /><p>{message}</p></div>}

@@ -124,3 +124,8 @@ export function parseAnnouncementDetail(value: unknown, code: string): Announcem
   }
   return value as unknown as AnnouncementDetail;
 }
+
+/** Request capital is authoritative; legacy company capital is a fallback only. */
+export function announcementCapital(project: Pick<AnnouncementDetail, 'capital' | 'client_info'>) {
+  return project.capital ?? project.client_info.capital;
+}

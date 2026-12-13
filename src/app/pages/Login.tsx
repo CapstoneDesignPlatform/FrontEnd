@@ -16,25 +16,6 @@ type OutletContext = {
   setUser: (user: { type: "client" | "expert"; name: string }) => void;
 };
 
-const BASE_URL = window.location.origin; 
-// 카카오는 백엔드와 연동하는 방식(startKakaoLogin)을 쓴다. 네이버와 구글은 아직 이전 방식이다.
-const SOCIAL_CONFIGS = {
-  naver: {
-    url: `https://nid.naver.com/oauth2.0/authorize?client_id=${
-      import.meta.env.VITE_NAVER_CLIENT_ID
-    }&redirect_uri=${encodeURIComponent(
-      `${BASE_URL}/oauth/callback/naver`
-    )}&response_type=code&state=naverState`,
-  },
-  google: {
-    url: `https://accounts.google.com/o/oauth2/v2/auth?client_id=${
-      import.meta.env.VITE_GOOGLE_CLIENT_ID
-    }&redirect_uri=${encodeURIComponent(
-      `${BASE_URL}/oauth/callback/google`
-    )}&response_type=code&scope=email%20profile`,
-  },
-};
-
 export function Login() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -110,10 +91,6 @@ export function Login() {
     } finally {
       setIsLoading(false);
     }
-  };
-
-  const handleSocialLogin = (provider: keyof typeof SOCIAL_CONFIGS) => {
-    window.location.href = SOCIAL_CONFIGS[provider].url;
   };
 
   const handleKakaoLogin = async () => {
@@ -205,32 +182,6 @@ export function Login() {
                 카카오로 시작하기
               </Button>
 
-              <Button
-                type="button"
-                variant="outline"
-                className="w-full cursor-pointer"
-                style={{ backgroundColor: "#03C75A", borderColor: "#03C75A", color: "var(--naver-button-ink, #FFFFFF)" }}
-                onClick={() => handleSocialLogin("naver")}
-              >
-                <svg className="mr-2 h-5 w-5" viewBox="0 0 24 24" fill="currentColor">
-                  <path d="M16.273 12.845L7.376 0H0v24h7.726V11.156L16.624 24H24V0h-7.727v12.845z" />
-                </svg>
-                네이버로 시작하기
-              </Button>
-
-              <Button
-                type="button"
-                className="w-full cursor-pointer"
-                style={{ backgroundColor: "#F2F2F2", color: "#1f1f1f" }}
-                onClick={() => handleSocialLogin("google")}
-              >
-                <img
-                  src="https://upload.wikimedia.org/wikipedia/commons/c/c1/Google_%22G%22_logo.svg"
-                  alt="Google"
-                  className="mr-2 h-5 w-5"
-                />
-                Google로 시작하기
-              </Button>
             </div>
           </form>
         </CardContent>

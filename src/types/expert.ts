@@ -261,6 +261,7 @@ export interface ExpertJobListItemVM {
 }
 
 export interface ExpertJobListQuery {
+  signal?: AbortSignal;
   page?: number;
   size?: number;
   sort?: JobPostSort;

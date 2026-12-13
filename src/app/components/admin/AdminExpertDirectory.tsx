@@ -16,7 +16,7 @@ const statusStyle: Record<AdminExpertSummary["verificationStatus"], string> = {
   APPROVED: "bg-green-100 text-green-700", REJECTED: "bg-red-100 text-red-700",
 };
 const gradeLabel: Record<string, string> = { BUSINESS: "비즈니스", SPECIAL: "스페셜", PREMIUM: "프리미엄" };
-const date = (value?: string | null) => value ? value.slice(0, 10) : "-";
+const date = (value?: string | null) => value ? value.slice(0, 10) : "미등록";
 
 export function AdminExpertDirectory({ summary = false }: { summary?: boolean }) {
   const [status, setStatus] = useState<Filter>("ALL");
@@ -104,13 +104,13 @@ export function AdminExpertDirectory({ summary = false }: { summary?: boolean })
     {error && <div role="alert" className="flex items-center justify-between rounded border border-red-200 bg-red-50 p-3 text-sm text-red-700"><span>{error}</span><Button variant="outline" size="sm" onClick={() => setAttempt(value => value + 1)}>다시 조회</Button></div>}
     <div className="overflow-x-auto rounded border">
       <table className="w-full border-collapse text-xs">
-        <thead className="bg-gray-100"><tr>{["사용자 ID", "전문가", "회사/상호", "대표자", "연락처", "이메일", "전문분야", "사업자번호", "회원 등급", "신청일", "상태", "서류", "상세"].map(label => <th key={label} className="whitespace-nowrap border-b px-2 py-2 text-left">{label}</th>)}</tr></thead>
+        <thead className="bg-gray-100"><tr>{["사용자 ID", "전문가", "회사/상호", "대표자", "연락처", "이메일", "전문분야", "사업자번호", "회원 등급", "신청일", "상태", "자격증", "상세"].map(label => <th key={label} className="whitespace-nowrap border-b px-2 py-2 text-left">{label}</th>)}</tr></thead>
         <tbody>
           {loading ? <tr><td colSpan={13} className="py-12 text-center text-gray-500">전문가 목록을 불러오는 중…</td></tr>
             : !error && rows.length === 0 ? <tr><td colSpan={13} className="py-12 text-center text-gray-500">검색 결과가 없습니다.</td></tr>
               : rows.map((row, index) => <tr key={row.userId} className={index % 2 ? "bg-gray-50" : "bg-white"}>
-                <td className="border-b px-2 py-2 font-mono">{row.userId}</td><td className="border-b px-2 py-2">{row.name || "-"}</td><td className="border-b px-2 py-2">{row.businessName || "-"}</td><td className="border-b px-2 py-2">{row.representativeName || "-"}</td><td className="border-b px-2 py-2">{row.phone || "-"}</td><td className="border-b px-2 py-2">{row.email}</td><td className="border-b px-2 py-2">{row.expertField || "-"}</td><td className="border-b px-2 py-2 font-mono">{row.businessNumber || "-"}</td><td className="border-b px-2 py-2">{row.membershipGrade ? gradeLabel[row.membershipGrade] ?? row.membershipGrade : "-"}</td><td className="border-b px-2 py-2">{date(row.appliedAt)}</td>
-                <td className="border-b px-2 py-2"><span className={`rounded px-1.5 py-1 ${statusStyle[row.verificationStatus]}`}>{statusLabel[row.verificationStatus]}</span></td><td className="border-b px-2 py-2">{row.certificates?.length ?? 0} + {row.businessNumber ? 1 : 0}</td><td className="border-b px-2 py-2"><Link className="whitespace-nowrap text-teal-700 hover:underline" to={row.verificationStatus === "PENDING" ? `/admin/experts/approval/${row.userId}` : `/admin/experts/detail/${row.userId}`}>상세 보기</Link></td>
+                <td className="border-b px-2 py-2 font-mono">{row.userId}</td><td className="border-b px-2 py-2">{row.name || "미등록"}</td><td className="border-b px-2 py-2">{row.businessName || "미등록"}</td><td className="border-b px-2 py-2">{row.representativeName || "미등록"}</td><td className="border-b px-2 py-2">{row.phone || "미등록"}</td><td className="border-b px-2 py-2">{row.email}</td><td className="border-b px-2 py-2">{row.expertField || "미등록"}</td><td className="border-b px-2 py-2 font-mono">{row.businessNumber || "미등록"}</td><td className="border-b px-2 py-2">{row.membershipGrade ? gradeLabel[row.membershipGrade] ?? row.membershipGrade : "미등록"}</td><td className="border-b px-2 py-2">{date(row.appliedAt)}</td>
+                <td className="border-b px-2 py-2"><span className={`rounded px-1.5 py-1 ${statusStyle[row.verificationStatus]}`}>{statusLabel[row.verificationStatus]}</span></td><td className="border-b px-2 py-2">{row.certificates?.length ?? "미등록"}</td><td className="border-b px-2 py-2"><Link className="whitespace-nowrap text-teal-700 hover:underline" to={row.verificationStatus === "PENDING" ? `/admin/experts/approval/${row.userId}` : `/admin/experts/detail/${row.userId}`}>상세 보기</Link></td>
               </tr>)}
         </tbody>
       </table>

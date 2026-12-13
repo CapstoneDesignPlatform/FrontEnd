@@ -68,7 +68,7 @@ export function Support() {
               </div>
               <div>
                 <h3 className="text-xs font-semibold text-gray-400 uppercase tracking-wider">{item.label}</h3>
-                <p className="font-bold text-gray-800">{item.value}</p>
+                <p className="font-bold text-gray-800 [overflow-wrap:anywhere]">{item.value}</p>
               </div>
             </CardContent>
           </Card>

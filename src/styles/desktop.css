@@ -348,7 +348,7 @@
 
   .desktop-lookup { min-height: 720px; padding: 64px 32px 80px; background: var(--desktop-ground); align-items: flex-start; }
   .desktop-lookup > div { max-width: 960px; }
-  .desktop-lookup > div > .text-center { text-align: left; margin-bottom: 36px; }
+  .desktop-lookup > div > .text-center { text-align: center; margin-bottom: 36px; }
   .desktop-lookup h1 { font-size: 32px; font-weight: 650; line-height: 1.35; letter-spacing: -0.035em; margin-bottom: 12px; }
   .desktop-lookup > div > .grid { gap: 32px; }
   .desktop-lookup .lookup-method { transition: border-color 150ms ease-out, background-color 150ms ease-out; }
@@ -360,7 +360,7 @@
   .desktop-lookup .lookup-method [data-slot="card-title"] { font-size: 22px; font-weight: 650; line-height: 1.4; }
   .desktop-lookup .lookup-method [data-slot="card-content"] { padding-top: 8px; }
   .desktop-lookup .lookup-method [data-slot="card-content"] .flex { line-height: 1.75; }
-  .desktop-lookup .max-w-lg { max-width: 560px; margin-inline: 0; }
+  .desktop-lookup .max-w-lg { max-width: 560px; margin-inline: auto; }
   .desktop-lookup .max-w-lg [data-slot="card-title"] { font-size: 24px; font-weight: 650; line-height: 1.4; }
   .desktop-lookup .bg-green-50 { background: var(--desktop-soft); border-color: var(--desktop-rule); }
   .desktop-lookup .text-green-800 { color: var(--desktop-ink); line-height: 1.75; }

@@ -77,12 +77,20 @@ export interface AdminExpertCertificate {
   certificateTypeCode: string;
   certificateName?: string | null;
   certificateNumber: string;
-  issueDate: string;
+  issueDate: string | null;
   expiryDate?: string | null;
   createdAt: string;
 }
 
 export interface AdminExpertBusinessInfo {
+  userId?: number;
+  expertProfileId?: number;
+  membershipGrade?: string | null;
+  experienceYears?: number | null;
+  selectedCount?: number | null;
+  openingDate?: string | null;
+  fileName?: string | null;
+  fileSize?: number | null;
   businessRegistrationInfoId: number;
   fileId: number;
   businessNumber: string;
