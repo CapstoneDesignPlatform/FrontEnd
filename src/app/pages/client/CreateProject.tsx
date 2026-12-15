@@ -1,7 +1,6 @@
 import { useState, useEffect, useRef, type FormEvent, type ReactNode, type RefObject } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { HelpCircle } from "lucide-react";
-import Cookies from "js-cookie";
 import { toast } from "sonner";
 
 import { Button } from "../../components/ui/button";
@@ -18,12 +17,12 @@ import { GuestCreateVerification } from "./GuestCreateVerification";
 import { ClientAnnouncementAttachments } from "../../components/client/ClientAnnouncementAttachments";
 import type { ClientAnnouncementFile } from "../../../api/clientAnnouncementFiles";
 import { validateGuestClientInfo } from "./guestClientValidation";
-import { buildRequestFinancialPayload, normalizeFinancialInput, parseFinancialAmount } from "./createProject/requestFinancialPayload";
+import { buildRequestFinancialPayload, formatFinancialInput, normalizeFinancialInput, parseFinancialAmount } from "./createProject/requestFinancialPayload";
 import {
   attachClientFiles,
   buildConstructionAnnouncementPayload,
   buildNonConstructionAnnouncementPayload,
-  industryRestriction,
+  requiresLicense,
   purposeRestriction,
   type AnnouncementCreatePayload,
   type BusinessStatus,
@@ -38,21 +37,9 @@ import {
   industries,
   generalConstructionBusinesses,
   specialtyConstructionBusinesses,
-  initialConstructionLicenseData,
-  initialConstructionSurveyData,
-  initialConstructionOtherData,
-  initialElectricalPeriodicData,
-  getVisibleTabs,
-  projectTabLabels,
 } from "./createProject/createProjectConfig";
 
-import type {
-  ConstructionLicenseData,
-  ConstructionOtherData,
-  ConstructionSurveyData,
-  ElectricalPeriodicData,
-  ProjectTab,
-} from "./createProject/types";
+import type { ProjectTab } from "./createProject/types";
 
 const ACTIVE = "request-selected bg-blue-600 text-white border-blue-600 hover:bg-blue-700 hover:text-white focus-visible:bg-blue-600 focus-visible:text-white";
 const INACTIVE_HOVER = "hover:bg-blue-600 hover:text-white focus-visible:bg-blue-600 focus-visible:text-white";
@@ -71,7 +58,6 @@ const diagnosisSectionTitles: Record<string, string> = {
 const nonConstructionFieldConfig: Record<string, {
   title: string;
   registrationQuestion: string;
-  detailLabel?: string;
 }> = {
   information: {
     title: diagnosisSectionTitles.information,
@@ -80,22 +66,18 @@ const nonConstructionFieldConfig: Record<string, {
   fire: {
     title: diagnosisSectionTitles.fire,
     registrationQuestion: "현재 소방시설공사업 등록을 보유하고 있나요?",
-    detailLabel: "등록종류",
   },
   pharmaceutical: {
     title: diagnosisSectionTitles.pharmaceutical,
     registrationQuestion: "현재 해당 의약품 관련 등록을 보유하고 있나요?",
-    detailLabel: "세부업종",
   },
   forestry: {
     title: diagnosisSectionTitles.forestry,
     registrationQuestion: "현재 산림사업법인 등록을 보유하고 있나요?",
-    detailLabel: "등록업종",
   },
   "national-heritage": {
     title: diagnosisSectionTitles["national-heritage"],
     registrationQuestion: "현재 국가유산 관련 업종 등록을 보유하고 있나요?",
-    detailLabel: "진단 대상 업종",
   },
 };
 
@@ -274,15 +256,6 @@ function SectionDivider({ title }: { title: string }) {
   );
 }
 
-function formatDecimalAmount(value: string): string {
-  if (!value) return "";
-  if (!/^\d*(\.\d*)?$/.test(value)) return value;
-  const hasDecimalPoint = value.includes(".");
-  const [integerPart, decimalPart = ""] = value.split(".");
-  const formattedInteger = Number(integerPart || "0").toLocaleString("ko-KR");
-  return hasDecimalPoint ? `${formattedInteger}.${decimalPart}` : formattedInteger;
-}
-
 function ReviewCard({ title, rows, onEdit }: {
   title: string;
   rows: { label: string; value: string }[];
@@ -455,7 +428,7 @@ function DeadlineField({ date, period, hour, minute, onDateChange, onPeriodChang
   );
 }
 
-const parseDecimalAmount = normalizeFinancialInput;
+
 
 function normalizeBusinessSearch(value: string): string {
   return value.toLowerCase().replace(/[\s·.\-]/g, "");
@@ -468,6 +441,7 @@ function AssetScaleField({ id, value, onChange, labelSuffix, guide, capitalId, c
   capitalId: string; capitalValue: string; capitalOnChange: (v: string) => void;
   hideTotalAssets?: boolean;
 }) {
+  const [editing, setEditing] = useState<"capital" | "assets" | null>(null);
   return (
     <div className="space-y-3">
       <div className="flex flex-col gap-6 sm:flex-row sm:gap-8">
@@ -482,8 +456,10 @@ function AssetScaleField({ id, value, onChange, labelSuffix, guide, capitalId, c
           <div className="flex items-center gap-3">
             <Input id={capitalId} name="capital" autoComplete="on" type="text" inputMode="decimal" placeholder="숫자만 입력"
               aria-label={hideTotalAssets ? "예정 자본금" : "자본금"}
-              value={formatDecimalAmount(capitalValue)}
-              onChange={(e) => capitalOnChange(parseDecimalAmount(e.target.value))} required
+              value={formatFinancialInput(capitalValue, editing === "capital")}
+              onFocus={() => setEditing("capital")}
+              onBlur={() => setEditing(null)}
+              onChange={(e) => capitalOnChange(normalizeFinancialInput(e.target.value))} required
               className="py-6 text-center text-[18px] font-[400] leading-[27px]" />
             <span className="text-sm font-normal leading-5 text-gray-700 whitespace-nowrap">억원</span>
           </div>
@@ -500,8 +476,10 @@ function AssetScaleField({ id, value, onChange, labelSuffix, guide, capitalId, c
             <div className="flex items-center gap-3">
               <Input id={id} name="totalAssets" autoComplete="on" type="text" inputMode="decimal" placeholder="숫자만 입력"
                 aria-label="현재 총자산"
-                value={formatDecimalAmount(value)}
-                onChange={(e) => onChange(parseDecimalAmount(e.target.value))}
+                value={formatFinancialInput(value, editing === "assets")}
+                onFocus={() => setEditing("assets")}
+                onBlur={() => setEditing(null)}
+                onChange={(e) => onChange(normalizeFinancialInput(e.target.value))}
                 required className="py-6 text-center text-[18px] font-[400] leading-[27px]" />
               <span className="text-sm font-normal leading-5 whitespace-nowrap text-gray-700">억원</span>
             </div>
@@ -513,84 +491,7 @@ function AssetScaleField({ id, value, onChange, labelSuffix, guide, capitalId, c
   );
 }
 
-// ─── 목적별 세부 필드 ─────────────────────────────────────────────────────────
-
-function LicenseFields({ data, onChange }: { data: ConstructionLicenseData; onChange: (d: ConstructionLicenseData) => void }) {
-  const guide = tabGuides.license;
-  const set = <K extends keyof ConstructionLicenseData>(k: K, v: ConstructionLicenseData[K]) =>
-    onChange({ ...data, [k]: v });
-  const isStartup = data.businessType === "startup";
-
-  return (
-    <AssetScaleField id="licenseAsset" value={data.assetScale} onChange={(v) => set("assetScale", v)}
-      guide={guide} hideTotalAssets={isStartup}
-      capitalId="licenseCapital" capitalValue={data.capitalScale} capitalOnChange={(v) => set("capitalScale", v)} />
-  );
-}
-
-function PeriodicFields({ data, hideTotalAssets, onChange }: { data: ElectricalPeriodicData; hideTotalAssets: boolean; onChange: (d: ElectricalPeriodicData) => void }) {
-  return (
-    <AssetScaleField id="periodicAsset" value={data.assetScale}
-      onChange={(v) => onChange({ ...data, assetScale: v })} guide={tabGuides.periodic}
-      hideTotalAssets={hideTotalAssets}
-      capitalId="periodicCapital" capitalValue={data.capitalScale} capitalOnChange={(v) => onChange({ ...data, capitalScale: v })} />
-  );
-}
-
-function SurveyFields({ data, hideTotalAssets, onChange }: { data: ConstructionSurveyData; hideTotalAssets: boolean; onChange: (d: ConstructionSurveyData) => void }) {
-  const guide = tabGuides.survey;
-  return (
-    <>
-      <FormSection label="보유 면허" guide={guide}>
-        <Input placeholder="현재 보유하고 있는 면허를 입력해주세요" value={data.currentLicense}
-          onChange={(e) => onChange({ ...data, currentLicense: e.target.value })} className="text-base py-6" required />
-      </FormSection>
-      <AssetScaleField id="surveyAsset" value={data.assetScale}
-        onChange={(v) => onChange({ ...data, assetScale: v })} guide={guide}
-        hideTotalAssets={hideTotalAssets}
-        capitalId="surveyCapital" capitalValue={data.capitalScale} capitalOnChange={(v) => onChange({ ...data, capitalScale: v })} />
-    </>
-  );
-}
-
-function OtherFields({ data, hideTotalAssets, industry, onChange }: { data: ConstructionOtherData; hideTotalAssets: boolean; industry: string; onChange: (d: ConstructionOtherData) => void }) {
-  const guide = tabGuides.other;
-  return (
-    <>
-      <AssetScaleField
-        id="otherAsset"
-        labelSuffix={industry !== "construction" ? "(증자 이전)" : ""}
-        value={data.assetScale}
-        onChange={(v) => onChange({ ...data, assetScale: v })}
-        guide={guide}
-        hideTotalAssets={hideTotalAssets}
-        capitalId="otherCapital" capitalValue={data.capitalScale} capitalOnChange={(v) => onChange({ ...data, capitalScale: v })}
-      />
-    </>
-  );
-}
-
-// ─── 목적 탭 버튼 그룹 ───────────────────────────────────────────────────────
-
-function PurposeTabs({ tabs, value, onChange }: {
-  tabs: ProjectTab[]; value: ProjectTab | ""; onChange: (t: ProjectTab) => void;
-}) {
-  return (
-    <div className={`grid gap-3 grid-cols-${tabs.length}`}>
-      {tabs.map((tab) => (
-        <Button
-          key={tab}
-          type="button"
-          variant="outline"
-          className={`h-auto py-4 ${value === tab ? ACTIVE : "hover:bg-gray-50"}`}
-          onClick={() => onChange(tab)}
-        >
-          {projectTabLabels[tab]}
-        </Button>
-      ))}
-    </div>
-  );
-}
+const emptyFinancialData = { capitalScale: "", assetScale: "" };
 
 // ─── 메인 페이지 (단일 폼) ────────────────────────────────────────────────────
 
@@ -601,11 +502,22 @@ export function CreateProject() {
   const requestQuery = guestMode ? "?mode=guest" : "";
   const { industry: industryParam, tab: tabParam } = useParams<{ industry?: string; tab?: string }>();
 
-  const [industry, setIndustry] = useState(industryParam ?? "");
+  useEffect(() => {
+    if (industryParam && tabParam) {
+      navigate(`/client/create-project/${industryParam}${requestQuery}`, { replace: true });
+    }
+  }, [industryParam, tabParam, navigate, requestQuery]);
+
+  const initialIndustry = industries.find(option => option.value === industryParam)?.value ?? "";
+  return <AnnouncementForm key={initialIndustry + requestQuery} initialIndustry={initialIndustry} guestMode={guestMode} />;
+}
+
+function AnnouncementForm({ initialIndustry, guestMode }: { initialIndustry: string; guestMode: boolean }) {
+  const navigate = useNavigate();
+  const [industry, setIndustry] = useState("");
   const [currentBusinessStatus, setCurrentBusinessStatus] = useState("");
   const [hasExistingBusiness, setHasExistingBusiness] = useState<boolean | null>(null);
   const [registrationStatus, setRegistrationStatus] = useState("");
-  const [constructionRequestNature, setConstructionRequestNature] = useState("");
   const [constructionCategory, setConstructionCategory] = useState("");
   const [registeredBusiness, setRegisteredBusiness] = useState("");
   const [businessSearchQuery, setBusinessSearchQuery] = useState("");
@@ -613,7 +525,6 @@ export function CreateProject() {
   const [constructionRegistrationType, setConstructionRegistrationType] = useState("");
   const [otherPurpose, setOtherPurpose] = useState("");
   const [fieldRegistrationStatus, setFieldRegistrationStatus] = useState("");
-  const [fieldRequestNature, setFieldRequestNature] = useState("");
   const [fieldPurpose, setFieldPurpose] = useState("");
   const [nationalHeritagePurposeOther, setNationalHeritagePurposeOther] = useState("");
   const [nationalHeritageBusiness, setNationalHeritageBusiness] = useState("");
@@ -634,9 +545,7 @@ export function CreateProject() {
   const [licenseCategory, setLicenseCategory] = useState("");
   const [currentSector, setCurrentSector] = useState("");
   const [currentSectorDetail, setCurrentSectorDetail] = useState("");
-  const [heldLicense, setHeldLicense] = useState("");
   const [reviewPayload, setReviewPayload] = useState<AnnouncementCreatePayload | null>(null);
-  const [purpose,  setPurpose]  = useState<ProjectTab | "">("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [guestPhone, setGuestPhone] = useState(() => readGuestSession()?.phone ?? "");
   const [guestClientInfo, setGuestClientInfo] = useState(emptyGuestClientInfo);
@@ -645,7 +554,7 @@ export function CreateProject() {
   const [clientAttachmentBusy, setClientAttachmentBusy] = useState(false);
   const isLoggedIn = !guestMode && Boolean(getStoredAccessToken());
   const submitLock = useRef(false);
-  const [isReviewing, setIsReviewing] = useState(false);
+  const isReviewing = reviewPayload !== null;
   const [showSubmitConfirmation, setShowSubmitConfirmation] = useState(false);
   const [deadlineDate, setDeadlineDate] = useState("");
   const [deadlinePeriod, setDeadlinePeriod] = useState("");
@@ -674,43 +583,13 @@ export function CreateProject() {
   const diagnosisSectionRef = useRef<HTMLDivElement>(null);
   const financialSectionRef = useRef<HTMLDivElement>(null);
   const deadlineSectionRef = useRef<HTMLDivElement>(null);
-  const otherInfoSectionRef = useRef<HTMLDivElement>(null);
 
-  // 목적별 폼 데이터 (타입별로 분리 유지)
-  const [licenseData,  setLicenseData]  = useState<ConstructionLicenseData>(initialConstructionLicenseData);
-  const [periodicData, setPeriodicData] = useState<ElectricalPeriodicData>(initialElectricalPeriodicData);
-  const [surveyData,   setSurveyData]   = useState<ConstructionSurveyData>(initialConstructionSurveyData);
-  const [otherData,    setOtherData]    = useState<ConstructionOtherData>(initialConstructionOtherData);
-
-  // URL 파라미터 변경 시 업종 즉시 반영
-  useEffect(() => {
-    setIndustry(currentBusinessStatus ? industryParam ?? "" : "");
-    setLicenseData(initialConstructionLicenseData);
-    setPeriodicData(initialElectricalPeriodicData);
-    setSurveyData(initialConstructionSurveyData);
-    setOtherData(initialConstructionOtherData);
-  }, [industryParam]);
-
-  useEffect(() => {
-    if (!currentBusinessStatus) {
-      setPurpose("");
-      return;
-    }
-    if (industryParam && tabParam) {
-      setPurpose("");
-      navigate(`/client/create-project/${industryParam}${requestQuery}`, { replace: true });
-      return;
-    }
-    setPurpose(["license", "periodic", "survey", "other"].includes(tabParam ?? "") ? tabParam as ProjectTab : "");
-  }, [industryParam, navigate, tabParam, requestQuery]);
+  const [financialData, setFinancialData] = useState(emptyFinancialData);
 
   const resetFinancialDetails = () => {
-    setLicenseData(initialConstructionLicenseData);
-    setPeriodicData(initialElectricalPeriodicData);
-    setSurveyData(initialConstructionSurveyData);
-    setOtherData(initialConstructionOtherData);
-    setPurpose("");
-    setIsReviewing(false);
+    setFinancialData(emptyFinancialData);
+    setReviewPayload(null);
+    setShowSubmitConfirmation(false);
     setDeadlineDate("");
     setDeadlinePeriod("");
     setDeadlineHour("");
@@ -735,16 +614,17 @@ export function CreateProject() {
     resetAfterConstructionType();
   };
 
-  const resetIndustrySpecificDetails = () => {
+  const resetLicenseDetails = () => {
     setLicenseCategory("");
     setCurrentSector("");
     setCurrentSectorDetail("");
-    setHeldLicense("");
+  };
+
+  const resetIndustrySpecificDetails = () => {
+    resetLicenseDetails();
     setRegistrationStatus("");
-    setConstructionRequestNature("");
     resetAfterConstructionRegistration();
     setFieldRegistrationStatus("");
-    setFieldRequestNature("");
     setFieldPurpose("");
     setNationalHeritagePurposeOther("");
     setNationalHeritageBusiness("");
@@ -772,41 +652,40 @@ export function CreateProject() {
 
   const applyAutomaticConstructionValues = (registrationValue: string) => {
     const isAutomaticNewRegistration = currentBusinessStatus === "startup" || registrationValue === "no";
-    setConstructionRequestNature(
-      isAutomaticNewRegistration ? "new-registration" : registrationValue === "yes" ? "existing-registration" : "undetermined",
-    );
     setConstructionPurpose(isAutomaticNewRegistration ? "construction-registration" : "");
     setConstructionRegistrationType(isAutomaticNewRegistration ? "new-registration" : "");
   };
 
   const handleCurrentBusinessStatusChange = (v: string) => {
     if (v === currentBusinessStatus) return;
-    setCurrentBusinessStatus(v);
     resetDiagnosisDetails();
+    setCurrentBusinessStatus(v);
+    if (initialIndustry) handleIndustryChange(initialIndustry, v);
   };
 
-  const handleIndustryChange = (v: string) => {
-    if (!currentBusinessStatus) return;
-    if (currentBusinessStatus === "individual" && v === "forestry") {
+  const handleIndustryChange = (v: string, status = currentBusinessStatus) => {
+    if (!status) return;
+    if (status === "individual" && v === "forestry") {
       resetIndustrySpecificDetails();
       setIndustry("");
       setHasExistingBusiness(null);
       setShowForestryIndividualNotice(true);
       return;
     }
-    if (v === industry) return;
+    if (v === industry && status === currentBusinessStatus) return;
     setShowForestryIndividualNotice(false);
     resetIndustrySpecificDetails();
     setIndustry(v);
-    setHasExistingBusiness(currentBusinessStatus === "startup" ? false : null);
-    if (currentBusinessStatus === "startup" && v === "construction") {
+    setHasExistingBusiness(status === "startup" ? false : null);
+    if (status === "startup" && v === "construction") {
       setRegistrationStatus("no");
-      applyAutomaticConstructionValues("no");
+      setConstructionPurpose("construction-registration");
+      setConstructionRegistrationType("new-registration");
     }
-    if (currentBusinessStatus === "startup" && v === "electrical") {
+    if (status === "startup" && v === "electrical") {
       setElectricalDiagnosisPurpose("license");
     }
-    if (currentBusinessStatus === "startup" && v === "forestry") {
+    if (status === "startup" && v === "forestry") {
       setFieldPurpose("new-registration");
     }
   };
@@ -865,10 +744,8 @@ export function CreateProject() {
   const handleFieldRegistrationStatusChange = (v: string) => {
     if (v === fieldRegistrationStatus) return;
     resetFinancialDetails();
+    resetLicenseDetails();
     setFieldRegistrationStatus(v);
-    setFieldRequestNature(
-      v === "no" ? "new-registration" : v === "yes" ? "existing-registration" : "undetermined",
-    );
     setFieldPurpose(
       industry === "forestry" && (currentBusinessStatus === "startup" || v === "no")
         ? "new-registration"
@@ -900,14 +777,11 @@ export function CreateProject() {
     setElectricalPurposeDetails("");
   };
 
-  const handleElectricalPurposeDetailsChange = (value: string) => {
-    if (value !== electricalPurposeDetails) resetFinancialDetails();
-    setElectricalPurposeDetails(value);
-  };
-
   const handleFieldPurposeChange = (v: string) => {
     if (v === fieldPurpose) return;
     resetFinancialDetails();
+    resetLicenseDetails();
+    setFirePurposeOther("");
     setFieldPurpose(v);
   };
 
@@ -924,6 +798,7 @@ export function CreateProject() {
   const handlePharmaceuticalTargetBusinessChange = (value: string) => {
     if (value === pharmaceuticalTargetBusiness) return;
     resetFinancialDetails();
+    resetLicenseDetails();
     setPharmaceuticalTargetBusiness(value);
     setPharmaceuticalDiagnosisPurpose("");
     setPharmaceuticalPurposeOther("");
@@ -932,6 +807,7 @@ export function CreateProject() {
   const handleFireContractorTypeChange = (value: string) => {
     if (value === fireContractorType) return;
     resetFinancialDetails();
+    resetLicenseDetails();
     setFireContractorType(value);
     setSelectedFireFields([]);
     setFieldPurpose("");
@@ -960,11 +836,6 @@ export function CreateProject() {
     setCustomIndustryName(value);
   };
 
-  const handleCustomDiagnosisDetailsChange = (value: string) => {
-    if (value !== customDiagnosisDetails) resetFinancialDetails();
-    setCustomDiagnosisDetails(value);
-  };
-
   const isConstructionSelectionComplete =
     industry === "construction" &&
     Boolean(currentBusinessStatus) &&
@@ -975,8 +846,10 @@ export function CreateProject() {
   const isOtherSelectionComplete = industry === "other" && Boolean(currentBusinessStatus && (currentBusinessStatus === "startup" || hasExistingBusiness !== null) && customIndustryName.trim());
   const isElectricalSelectionComplete =
     industry === "electrical" && Boolean(currentBusinessStatus && (currentBusinessStatus === "startup" || hasExistingBusiness !== null) && electricalDiagnosisPurpose);
+  const asksRegistration = industry !== "national-heritage" &&
+    !(industry === "forestry" && currentBusinessStatus === "startup");
   const isNonConstructionSelectionComplete =
-    Boolean(currentBusinessStatus && (currentBusinessStatus === "startup" || hasExistingBusiness !== null) && nonConstructionFieldConfig[industry] && fieldRegistrationStatus) &&
+    Boolean(currentBusinessStatus && (currentBusinessStatus === "startup" || hasExistingBusiness !== null) && nonConstructionFieldConfig[industry] && (!asksRegistration || fieldRegistrationStatus)) &&
     (industry === "national-heritage"
       ? Boolean(fieldPurpose && (fieldPurpose !== "specialty-national-heritage-repair" || nationalHeritageBusiness))
       : industry === "pharmaceutical"
@@ -1020,26 +893,32 @@ export function CreateProject() {
     ),
   );
 
-  const restriction = industryRestriction(industry, pharmaceuticalTargetBusiness);
   const selectedPurpose = (() => {
     switch (industry) {
       case "electrical": return electricalDiagnosisPurpose === "other" ? "transfer" : electricalDiagnosisPurpose;
       case "fire": return fieldPurpose;
-      case "information": return fieldRegistrationStatus === "no" ? "license" : fieldPurpose;
+      case "information": return fieldRegistrationStatus === "yes" ? fieldPurpose : "";
+      case "forestry":
+      case "national-heritage": return fieldPurpose;
       case "pharmaceutical": return pharmaceuticalDiagnosisPurpose;
       case "other": return "custom";
       default: return "";
     }
   })();
-  const isLicenseRequest = selectedPurpose === "license" || selectedPurpose === "new-license";
   const fireTypeLabel = fireContractorTypes.find(option => option.value === fireContractorType)?.label ?? "";
   const fireFields = fireFieldOptions.filter(option => selectedFireFields.includes(option.value)).map(option => option.label);
   const fireLicense = [fireTypeLabel, fireFields.join(", ")].filter(Boolean).join(" · ");
   const selectedNote = ({ electrical: electricalPurposeDetails, fire: firePurposeOther, pharmaceutical: pharmaceuticalPurposeOther,
-    information: fieldPurpose === "other" ? customDiagnosisDetails : "", other: customDiagnosisDetails })[industry] ?? "";
-  const purposeInput = { industry, purpose: selectedPurpose, registrationStatus: fieldRegistrationStatus, note: selectedNote };
+    forestry: forestryPurposeOther, "national-heritage": nationalHeritagePurposeOther, other: customDiagnosisDetails })[industry] ?? "";
+  const purposeInput = { industry, purpose: selectedPurpose, registrationStatus: fieldRegistrationStatus,
+    pharmaceuticalTarget: pharmaceuticalTargetBusiness, note: selectedNote };
+  const isLicenseRequest = currentBusinessStatus !== "startup" && requiresLicense(purposeInput);
   const purposeMessage = purposeRestriction(purposeInput);
-  const showPurposeNote = Boolean(selectedNote) || (!isLicenseRequest && selectedPurpose !== "survey");
+  const surveyWarning = industry === "fire" && fieldPurpose === "survey" && fieldRegistrationStatus === "unsure"
+    ? "소방 실태조사는 보유 면허가 필요합니다. 등록 보유 여부와 면허 종류를 확인해 주세요." : null;
+  const showPurposeNote = industry === "electrical" ||
+    (industry === "fire" && ["change", "transfer"].includes(selectedPurpose)) ||
+    (industry === "pharmaceutical" && ["transfer", "capital-change"].includes(selectedPurpose));
 
   function buildPayload(financial: ReturnType<typeof buildRequestFinancialPayload>) {
     const businessStatus = currentBusinessStatus as BusinessStatus;
@@ -1052,12 +931,11 @@ export function CreateProject() {
         targetBusinessLabel: selectedConstructionBusinessLabel, otherPurpose,
       });
     }
-    const targets: Record<string, string> = { electrical: "전기공사업", information: "정보통신공사업",
-      pharmaceutical: "의약품 도매상", fire: fireLicense, other: customIndustryName };
     return buildNonConstructionAnnouncementPayload({
-      ...purposeInput, target: targets[industry] ?? "",
-      pharmaceuticalTarget: pharmaceuticalTargetBusiness, heldLicense: industry === "fire" && fieldRegistrationStatus === "yes" ? fireLicense : heldLicense,
-      category: industry === "electrical" ? "NEW" : licenseCategory, currentStatus: currentSector,
+      ...purposeInput, target: customIndustryName,
+      fireType: fireContractorType, fireFields: selectedFireFields,
+      forestryFields: selectedForestryFields, heritageSector: nationalHeritageBusiness,
+      category: licenseCategory, currentStatus: currentSector,
       currentDetail: currentSectorDetail, financial, hasExistingBusiness, businessStatus,
     });
   }
@@ -1065,7 +943,7 @@ export function CreateProject() {
   const getSelectionValidationMessage = () => {
     if (!currentBusinessStatus) return "현재 사업 상태를 선택해 주세요.";
     if (!industry) return "진단 분야를 선택해 주세요.";
-    if (restriction || purposeMessage) return restriction || purposeMessage;
+    if (purposeMessage) return purposeMessage;
     if (industry === "forestry" && currentBusinessStatus === "individual") {
       return "산림사업법인은 개인사업자로 등록할 수 없습니다. 법인사업자나 창업예정을 선택해 주세요.";
     }
@@ -1086,10 +964,10 @@ export function CreateProject() {
     if (industry === "electrical" && !electricalDiagnosisPurpose) {
       return "진단 목적을 선택해 주세요.";
     }
-    if (nonConstructionFieldConfig[industry] && !fieldRegistrationStatus) {
+    if (nonConstructionFieldConfig[industry] && asksRegistration && !fieldRegistrationStatus) {
       return "등록 보유 여부를 선택해 주세요.";
     }
-    if (!["national-heritage", "pharmaceutical", "fire", "forestry"].includes(industry) && nonConstructionFieldConfig[industry] && fieldRegistrationStatus === "yes" && !fieldPurpose) {
+    if (industry === "information" && fieldRegistrationStatus === "yes" && !fieldPurpose) {
       return "의뢰 목적을 선택해 주세요.";
     }
     if (industry === "national-heritage" && !fieldPurpose) {
@@ -1113,63 +991,19 @@ export function CreateProject() {
       if (selectedForestryFields.length === 0) return "산림사업 분야를 하나 이상 선택해 주세요.";
       if (!fieldPurpose) return "진단 목적을 선택해 주세요.";
     }
+    if (isLicenseRequest && !licenseCategory) return "면허 등록 구분을 선택해 주세요.";
+    if (isLicenseRequest && !currentSector) return "운영 중인 사업의 건설업 관련 여부를 선택해 주세요.";
     if (industry === "other" && !customIndustryName.trim()) {
       return "진단이 필요한 업종을 입력해 주세요.";
     }
     return null;
   };
 
-  const handleNext = () => {
-    const validationMessage = getSelectionValidationMessage();
-    if (validationMessage) {
-      toast.error(validationMessage);
-      return;
-    }
-
-    let nextPurpose: ProjectTab = "other";
-    if (industry === "electrical") {
-      nextPurpose = electricalDiagnosisPurpose as ProjectTab;
-      if (nextPurpose === "license") {
-        setLicenseData((data) => ({ ...data, customReason: electricalPurposeDetails }));
-      } else if (nextPurpose === "periodic") {
-        setPeriodicData((data) => ({ ...data, customReason: electricalPurposeDetails }));
-      } else if (nextPurpose === "survey") {
-        setSurveyData((data) => ({ ...data, customReason: electricalPurposeDetails }));
-      } else {
-        setOtherData((data) => ({ ...data, customReason: electricalPurposeDetails }));
-      }
-    } else if (fieldRegistrationStatus === "no") {
-      nextPurpose = "license";
-    }
-
-    setLicenseData((data) => ({ ...data, businessType: currentBusinessStatus as any }));
-    setPeriodicData((data) => ({ ...data, businessType: currentBusinessStatus as any }));
-    setSurveyData((data) => ({ ...data, businessType: currentBusinessStatus as any }));
-    setOtherData((data) => ({ ...data, businessType: currentBusinessStatus as any }));
-    setPurpose(nextPurpose);
-    navigate(`/client/create-project/${industry}/${nextPurpose}${requestQuery}`);
-  };
-
-  const handleDetailPrevious = () => {
-    setPurpose("");
-    navigate(`/client/create-project/${industry}${requestQuery}`);
-  };
-
-  const visibleTabs = industry ? getVisibleTabs(industry) : [];
-
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (!industry) {
-      toast.error("진단 분야를 선택해 주세요.");
-      return;
-    }
-    const effectivePurpose = commonProjectPurpose;
-    if (!effectivePurpose) {
-      toast.error("진단 목적을 선택해 주세요.");
-      return;
-    }
     if (submitLock.current || isSubmitting) return;
-    if (!showSubmitConfirmation) { handleReview(e.currentTarget); return; }
+    if (!reviewPayload) { handleReview(e.currentTarget); return; }
+    if (!showSubmitConfirmation) return;
     if (!isLoggedIn && shouldUseMockApi) {
       toast.error("예시 모드에서는 기존 비회원 의뢰를 조회할 수 있습니다.");
       return;
@@ -1193,65 +1027,31 @@ export function CreateProject() {
       return;
     }
 
-    if (!currentBusinessStatus) {
-      toast.error("현재 사업 상태를 선택해 주세요.");
-      return;
-    }
-
-    {
-      const validationMessage = getSelectionValidationMessage();
-      if (validationMessage) {
-        toast.error(validationMessage);
-        return;
-      }
-    }
-
-    const currentData = industry === "construction" ? licenseData
-      : effectivePurpose === "license" ? licenseData
-      : effectivePurpose === "periodic" ? periodicData
-      : effectivePurpose === "survey"   ? surveyData
-      : otherData;
-
-    let financialPayload: ReturnType<typeof buildRequestFinancialPayload>;
-    try { financialPayload = buildRequestFinancialPayload(currentData, currentBusinessStatus); }
-    catch (error) { toast.error(error instanceof Error ? error.message : "재무 정보를 확인해 주세요."); return; }
     const deadlineValidationMessage = getDeadlineValidationMessage();
     if (deadlineValidationMessage) {
       toast.error(deadlineValidationMessage);
       return;
     }
 
-    // 회원: clientInfoId 필수 검증
-    const clientInfoId = Number(Cookies.get("CLIENT_INFO_ID") ?? 0);
-    if (isLoggedIn && (!Number.isSafeInteger(clientInfoId) || clientInfoId <= 0)) {
-      toast.error("기업 정보가 없습니다. 기업 정보를 먼저 등록해주세요.");
-      return;
-    }
-
+    // Submit the exact diagnosis and amounts that were reviewed. Attachments are added in the dialog.
+    const payload = isLoggedIn
+      ? attachClientFiles(reviewPayload, clientAttachments.map(file => file.fileId))
+      : reviewPayload;
     submitLock.current = true;
     setIsSubmitting(true);
-
-    let payload: ReturnType<typeof buildConstructionAnnouncementPayload>;
-    try {
-      payload = buildPayload(financialPayload);
-      if (isLoggedIn) payload = attachClientFiles(payload, clientAttachments.map((file) => file.fileId));
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "의뢰 내용을 확인해 주세요.");
-      submitLock.current = false;
-      setIsSubmitting(false);
-      return;
-    }
 
     try {
       if (guestSession) {
         const data = await guestAnnouncementActions.create(
           guestSession.phoneToken, { ...guestClientInfo, contact: guestSession.phone }, payload,
         );
+        if (data?.warning) toast.info(data.warning);
         navigate("/client/project-success", { state: { guestCode: data?.announcement_code } });
         return;
       }
       const res = await userInstance.post("/announcements", payload);
       if (!res.data?.success) throw new Error(res.data?.message || "의뢰를 등록하지 못했습니다.");
+      if (res.data.data?.warning) toast.info(res.data.data.warning);
       const code = res.data.data?.announcement_code;
       if (typeof code !== "string" || !code.trim()) {
         toast.info("등록 응답에서 의뢰 코드를 확인하지 못했습니다. 내 의뢰 목록을 확인해 주세요.");
@@ -1271,14 +1071,9 @@ export function CreateProject() {
     }
   };
 
-  const activeFinancialData = industry === "construction" ? licenseData
-    : commonProjectPurpose === "license" ? licenseData
-    : commonProjectPurpose === "periodic" ? periodicData
-    : commonProjectPurpose === "survey" ? surveyData
-    : otherData;
   const isFinancialInfoValid =
-    parseFinancialAmount(activeFinancialData.capitalScale) !== null &&
-    (currentBusinessStatus === "startup" || parseFinancialAmount(activeFinancialData.assetScale) !== null);
+    parseFinancialAmount(financialData.capitalScale) !== null &&
+    (currentBusinessStatus === "startup" || parseFinancialAmount(financialData.assetScale) !== null);
 
   useEffect(() => {
     if (isFinancialInfoValid) return;
@@ -1307,23 +1102,23 @@ export function CreateProject() {
       toast.error(validationMessage);
       return;
     }
-    try { setReviewPayload(buildPayload(buildRequestFinancialPayload(activeFinancialData, currentBusinessStatus))); }
-    catch (error) { toast.error(error instanceof Error ? error.message : "재무 정보를 확인해 주세요."); return; }
     const deadlineValidationMessage = getDeadlineValidationMessage();
     if (deadlineValidationMessage) {
       toast.error(deadlineValidationMessage);
       return;
     }
-    setIsReviewing(true);
+    try {
+      setReviewPayload(buildPayload(buildRequestFinancialPayload(financialData, currentBusinessStatus)));
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "의뢰 내용을 확인해 주세요.");
+      return;
+    }
     requestAnimationFrame(() => window.scrollTo({ top: 0, behavior: "smooth" }));
   };
 
-  const editReviewSection = (sectionRef: RefObject<HTMLDivElement | null>, returnToSelection = false) => {
-    setIsReviewing(false);
-    if (returnToSelection && purpose) {
-      setPurpose("");
-      navigate(`/client/create-project/${industry}${requestQuery}`);
-    }
+  const editReviewSection = (sectionRef: RefObject<HTMLDivElement | null>) => {
+    setShowSubmitConfirmation(false);
+    setReviewPayload(null);
     requestAnimationFrame(() => requestAnimationFrame(() => sectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })));
   };
 
@@ -1357,6 +1152,13 @@ export function CreateProject() {
       ? [{ label: "현재 사업 운영 여부", value: hasExistingBusiness ? "예" : "아니요" }]
       : []),
   ];
+  const purposeOptions = {
+    electrical: electricalDiagnosisPurposeOptions, information: commonExistingRegistrationPurposes,
+    fire: fireDiagnosisPurposeOptions, pharmaceutical: pharmaceuticalDiagnosisPurposes,
+    forestry: forestryDiagnosisPurposeOptions,
+  }[industry];
+  const reviewLicense = reviewPayload?.industry === "FIRE_FIGHTING" ? reviewPayload.fireFighting
+    : reviewPayload?.industry === "PHARMACEUTICAL" ? reviewPayload.pharmaceutical : undefined;
   const diagnosisReviewRows = industry === "construction"
     ? [
         { label: "진단 분야", value: selectedIndustryLabel },
@@ -1373,36 +1175,28 @@ export function CreateProject() {
       ].filter((row) => row.value)
     : [
         { label: "진단 분야", value: selectedIndustryLabel },
-        { label: "등록 목적", value: reviewPayload ? ({ REQUIRED_LICENSE: "필요 면허", STATUS_INVESTIGATION: "실태조사 대응", ETC: "기타 진단" })[reviewPayload.purpose] : "" },
-        { label: "등록 구분", value: reviewPayload?.category === "ADD" ? "업종 추가" : reviewPayload?.category === "NEW" ? "신규 등록" : "" },
-        { label: "필요 면허", value: reviewPayload?.requiredLicense ?? "" },
-        { label: "현재 사업", value: reviewPayload?.currentIndustryStatus ? ({ NONE: "없음", CONSTRUCTION_RELATED: "건설업 관련", NON_CONSTRUCTION_RELATED: "건설업 외" })[reviewPayload.currentIndustryStatus] : "" },
-        { label: "현재 업종명", value: reviewPayload?.currentIndustryDetail ?? "" },
-        { label: "보유 면허", value: reviewPayload?.heldLicense ?? "" },
-        { label: "진단 사유", value: reviewPayload?.diagnosisReasonDetail ?? "" },
+        { label: "등록 보유 여부", value: registrationStatusLabels[fieldRegistrationStatus] ?? "" },
+        { label: "소방시설공사업 구분", value: fireLicense },
+        { label: "산림사업 분야", value: forestryFieldOptions.filter(o => selectedForestryFields.includes(o.value)).map(o => o.label).join(", ") },
+        { label: "국가유산수리업 구분", value: nationalHeritagePurposeOptions.find(o => o.value === fieldPurpose)?.label ?? "" },
+        { label: "진단 대상 업종", value: pharmaceuticalTargetBusinesses.find(o => o.value === pharmaceuticalTargetBusiness)?.label ??
+          [generalNationalHeritageBusiness, ...specialtyNationalHeritageBusinesses].find(o => o.value === nationalHeritageBusiness)?.label ?? customIndustryName },
+        { label: "진단 목적", value: purposeOptions?.find(o => o.value === (industry === "electrical" ? electricalDiagnosisPurpose : selectedPurpose))?.label ??
+          (industry === "information" ? "정보통신공사업 진단" : "") },
+        { label: "등록 구분", value: reviewLicense?.licenseCategory === "ADD" ? "업종 추가" : reviewLicense?.licenseCategory === "NEW" ? "신규 등록" : "" },
+        { label: "현재 사업", value: reviewLicense?.operatingIndustry === "CONSTRUCTION_RELATED" ? "건설업 관련" : reviewLicense?.operatingIndustry ? "건설업 외" : "" },
+        { label: "현재 업종명", value: reviewLicense?.operatingIndustryName ?? "" },
+        { label: industry === "other" ? "진단 목적" : "추가 내용", value: selectedNote.trim() },
       ].filter(row => row.value);
-  const financialReviewRows = [
-    {
-      label: currentBusinessStatus === "startup" ? "예정 자본금" : "자본금",
-      value: `${Number((activeFinancialData as any).capitalScale).toFixed(2)}억원`,
-    },
-    ...(currentBusinessStatus !== "startup"
-      ? [{ label: "현재 총자산", value: `${Number((activeFinancialData as any).assetScale).toFixed(2)}억원` }]
+  const financialReviewRows = reviewPayload ? [
+    { label: currentBusinessStatus === "startup" ? "예정 자본금" : "자본금", value: `${reviewPayload.capital.toFixed(2)}억원` },
+    ...(reviewPayload.capitalScale != null
+      ? [{ label: "현재 총자산", value: `${reviewPayload.capitalScale.toFixed(2)}억원` }]
       : []),
-  ];
+  ] : [];
   const deadlineReviewRows = selectedDeadline
     ? [{ label: "의뢰 마감", value: formatDeadline(selectedDeadline) }]
     : [];
-  const otherReviewRows = [
-    ...(electricalPurposeDetails.trim() ? [{ label: "추가 진단 내용", value: electricalPurposeDetails.trim() }] : []),
-    ...(firePurposeOther.trim() ? [{ label: "그 외 목적", value: firePurposeOther.trim() }] : []),
-    ...(forestryPurposeOther.trim() ? [{ label: "그 외 목적", value: forestryPurposeOther.trim() }] : []),
-    ...(pharmaceuticalPurposeOther.trim() ? [{ label: "그 외 목적", value: pharmaceuticalPurposeOther.trim() }] : []),
-    ...(nationalHeritagePurposeOther.trim() ? [{ label: "그 외 목적", value: nationalHeritagePurposeOther.trim() }] : []),
-    ...(customDiagnosisDetails.trim() ? [{ label: "추가 진단 내용", value: customDiagnosisDetails.trim() }] : []),
-  ];
-
-
   return (
     <div className="desktop-request max-w-6xl mx-auto py-10 px-6">
       <div className="request-heading mb-6">
@@ -1416,20 +1210,16 @@ export function CreateProject() {
         {isReviewing ? (
           <div className="space-y-3">
             {industry === "construction" && <p role="status" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">업종별 세부 조건 일부와 희망 마감은 아직 저장을 지원하지 않습니다. 기본 의뢰 정보 등록 후 상세 내용을 다시 확인해 주세요.</p>}
-            <ReviewCard title="사업 정보" rows={businessReviewRows} onEdit={() => editReviewSection(businessSectionRef, true)} />
-            <ReviewCard title="진단 정보" rows={diagnosisReviewRows} onEdit={() => editReviewSection(diagnosisSectionRef, true)} />
+            <ReviewCard title="사업 정보" rows={businessReviewRows} onEdit={() => editReviewSection(businessSectionRef)} />
+            <ReviewCard title="진단 정보" rows={diagnosisReviewRows} onEdit={() => editReviewSection(diagnosisSectionRef)} />
             <ReviewCard title="재무 정보" rows={financialReviewRows} onEdit={() => editReviewSection(financialSectionRef)} />
             <ReviewCard title="희망 마감 미리보기 · 저장되지 않음" rows={deadlineReviewRows} onEdit={() => editReviewSection(deadlineSectionRef)} />
-            {industry === "construction" && otherReviewRows.length > 0 && (
-              <ReviewCard title="기타 정보" rows={otherReviewRows} onEdit={() => editReviewSection(otherInfoSectionRef, true)} />
-            )}
-
             <div className="request-actions grid grid-cols-2 gap-4 border-t pt-4">
               <Button
                 type="button"
                 variant="outline"
                 className="h-14 text-lg"
-                onClick={() => editReviewSection(businessSectionRef, true)}
+                onClick={() => editReviewSection(businessSectionRef)}
               >
                 전체 수정하기
               </Button>
@@ -1444,8 +1234,6 @@ export function CreateProject() {
             </div>
           </div>
         ) : (
-          <>
-        {!purpose && (
           <>
         <div ref={businessSectionRef} className="scroll-mt-6">
         <FormSection label="현재 사업 상태" guide={fieldGuides.businessType}>
@@ -1472,11 +1260,6 @@ export function CreateProject() {
             disabled={!currentBusinessStatus}
           />
         </FormSection>
-        {restriction && (
-          <p role="status" className="mt-3 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-800">
-            {restriction}
-          </p>
-        )}
         {showForestryIndividualNotice && (
           <p className="mt-3 rounded-lg bg-blue-50 px-4 py-3 text-sm text-blue-700">
             산림사업법인은 개인사업자로 등록할 수 없습니다. 법인사업자나 창업예정을 선택해 주세요.
@@ -1586,7 +1369,7 @@ export function CreateProject() {
                   onChange={handleConstructionPurposeChange}
                 />
 
-                <div ref={otherInfoSectionRef} className="space-y-2 pt-2 scroll-mt-6">
+                <div className="space-y-2 pt-2 scroll-mt-6">
                   <Label htmlFor="other-purpose" className="text-sm font-medium text-gray-700">
                     그 외 진단 목적이 있다면 직접 입력해 주세요 (선택)
                   </Label>
@@ -1621,33 +1404,6 @@ export function CreateProject() {
               </FormSection>
             )}
 
-            {isConstructionSelectionComplete && (
-              <div ref={financialSectionRef} className="space-y-8 scroll-mt-6">
-                <AssetScaleField
-                  id="constructionAsset"
-                  value={licenseData.assetScale}
-                  onChange={(value) => setLicenseData((data) => ({ ...data, assetScale: value }))}
-                  guide={tabGuides[constructionProjectPurpose]}
-                  hideTotalAssets={currentBusinessStatus === "startup"}
-                  capitalId="constructionCapital"
-                  capitalValue={licenseData.capitalScale}
-                  capitalOnChange={(value) => setLicenseData((data) => ({ ...data, capitalScale: value }))}
-                />
-                {isFinancialInfoValid && <div ref={deadlineSectionRef} className="scroll-mt-6">
-                  <DeadlineField
-                    date={deadlineDate}
-                    period={deadlinePeriod}
-                    hour={deadlineHour}
-                    minute={deadlineMinute}
-                    onDateChange={setDeadlineDate}
-                    onPeriodChange={setDeadlinePeriod}
-                    onHourChange={setDeadlineHour}
-                    onMinuteChange={setDeadlineMinute}
-                  />
-                </div>}
-              </div>
-            )}
-
           </div>
         )}
 
@@ -1668,7 +1424,7 @@ export function CreateProject() {
                 />
               )}
 
-              {showPurposeNote && <div ref={otherInfoSectionRef} className="space-y-2 pt-2 scroll-mt-6">
+              {showPurposeNote && <div className="space-y-2 pt-2 scroll-mt-6">
                 <Label htmlFor="electrical-purpose-details" className="text-sm font-medium text-gray-700">
                   {currentBusinessStatus === "startup"
                     ? "추가로 전달할 내용이 있다면 입력해 주세요 (선택)"
@@ -1678,7 +1434,7 @@ export function CreateProject() {
                   id="electrical-purpose-details"
                   rows={3}
                   value={electricalPurposeDetails}
-                  onChange={(event) => handleElectricalPurposeDetailsChange(event.target.value)}
+                  onChange={(event) => setElectricalPurposeDetails(event.target.value)}
                   placeholder={currentBusinessStatus === "startup"
                     ? "예: 참고할 특이사항 등"
                     : "예: 법인합병, 분할, 변경 관련 진단, 행정기관 제출용 등"}
@@ -1690,32 +1446,20 @@ export function CreateProject() {
         )}
 
         {nonConstructionFieldConfig[industry] &&
-          (industry !== "national-heritage" || hasExistingBusiness !== null) &&
           !(industry === "forestry" && currentBusinessStatus === "individual") && (
           <div className="space-y-8">
             <SectionDivider title={nonConstructionFieldConfig[industry].title} />
 
-            <FormSection label={nonConstructionFieldConfig[industry].registrationQuestion}>
+            {asksRegistration && <FormSection label={nonConstructionFieldConfig[industry].registrationQuestion}>
               <ChoiceButtonGroup
                 columnsClassName="grid-cols-1 sm:grid-cols-3"
                 options={registrationStatusOptions}
                 value={fieldRegistrationStatus}
                 onChange={handleFieldRegistrationStatusChange}
               />
-            </FormSection>
+            </FormSection>}
 
-            {fieldRegistrationStatus && !["national-heritage", "pharmaceutical", "fire", "forestry"].includes(industry) && nonConstructionFieldConfig[industry].detailLabel && (
-              <div className="space-y-3">
-                <Label className="text-base font-semibold">
-                  {nonConstructionFieldConfig[industry].detailLabel}
-                </Label>
-                <div className="rounded-lg border border-dashed border-gray-300 bg-gray-50 px-4 py-5 text-sm text-gray-500">
-                  기존 프로젝트에 정의된 목록이 없어 선택 구조만 준비했습니다.
-                </div>
-              </div>
-            )}
-
-            {industry === "forestry" && fieldRegistrationStatus && (
+            {industry === "forestry" && (!asksRegistration || fieldRegistrationStatus) && (
               <div className="space-y-8">
                 <FormSection
                   label="산림사업 분야"
@@ -1845,7 +1589,10 @@ export function CreateProject() {
                       options={pharmaceuticalDiagnosisPurposes}
                       value={pharmaceuticalDiagnosisPurpose}
                       onChange={(value) => {
-                        if (value !== pharmaceuticalDiagnosisPurpose) resetFinancialDetails();
+                        if (value === pharmaceuticalDiagnosisPurpose) return;
+                        resetFinancialDetails();
+                        resetLicenseDetails();
+                        setPharmaceuticalPurposeOther("");
                         setPharmaceuticalDiagnosisPurpose(value);
                       }}
                     />
@@ -1867,7 +1614,7 @@ export function CreateProject() {
               </div>
             )}
 
-            {industry === "national-heritage" && fieldRegistrationStatus && (
+            {industry === "national-heritage" && (
               <FormSection label="국가유산수리업 구분">
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                   {nationalHeritagePurposeOptions.map((option) => (
@@ -1940,11 +1687,11 @@ export function CreateProject() {
               </FormSection>
             )}
 
-            {(fieldRegistrationStatus === "yes" || (industry === "information" && fieldRegistrationStatus === "unsure")) && !["national-heritage", "pharmaceutical", "fire", "forestry"].includes(industry) && (
+            {industry === "information" && fieldRegistrationStatus === "yes" && (
               <FormSection label="의뢰 목적">
                 <ChoiceButtonGroup
                   columnsClassName="grid-cols-2 md:grid-cols-4"
-                  options={fieldRegistrationStatus === "unsure" ? [{ label: "면허 취득", value: "license" }, ...commonExistingRegistrationPurposes] : commonExistingRegistrationPurposes}
+                  options={commonExistingRegistrationPurposes}
                   value={fieldPurpose}
                   onChange={handleFieldPurposeChange}
                 />
@@ -1956,7 +1703,7 @@ export function CreateProject() {
         {industry === "other" && (
           <div className="space-y-8">
             <SectionDivider title={diagnosisSectionTitles.other} />
-            <div ref={otherInfoSectionRef} className="space-y-3 scroll-mt-6">
+            <div className="space-y-3 scroll-mt-6">
               <Label htmlFor="custom-industry-name" className="text-base font-semibold">
                 진단이 필요한 업종을 직접 입력해 주세요. <span className="text-red-500">*</span>
               </Label>
@@ -1969,12 +1716,12 @@ export function CreateProject() {
             </div>
             <div className="space-y-3">
               <Label htmlFor="custom-diagnosis-details" className="text-base font-semibold">
-                의뢰 목적 또는 필요한 진단 내용을 입력해 주세요.
+                의뢰 목적 또는 필요한 진단 내용을 입력해 주세요. <span className="text-red-500">*</span>
               </Label>
               <textarea
-                id="custom-diagnosis-details"
+                id="custom-diagnosis-details" required
                 value={customDiagnosisDetails}
-                onChange={(event) => handleCustomDiagnosisDetailsChange(event.target.value)}
+                onChange={(event) => setCustomDiagnosisDetails(event.target.value)}
                 rows={4}
                 className="flex w-full rounded-md border border-input bg-input-background px-3 py-3 text-base outline-none transition-[color,box-shadow] focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px]"
               />
@@ -1982,55 +1729,32 @@ export function CreateProject() {
           </div>
         )}
 
-          </>
-        )}
-
-        {industry === "information" && fieldPurpose === "other" && (
-          <FormSection label="진단 목적 상세">
-            <Input aria-label="진단 목적 상세" value={customDiagnosisDetails} onChange={e => setCustomDiagnosisDetails(e.target.value)} />
-          </FormSection>
-        )}
-        {!restriction && isSelectionComplete && isLicenseRequest && currentBusinessStatus !== "startup" && (
+        {isSelectionComplete && isLicenseRequest && (
           <div className="space-y-6">
-            {industry !== "electrical" && <FormSection label="면허 등록 구분">
+            <FormSection label="면허 등록 구분">
               <ChoiceButtonGroup columnsClassName="grid-cols-2" options={[{ label: "신규 등록", value: "NEW" }, { label: "업종 추가", value: "ADD" }]}
                 value={licenseCategory} onChange={setLicenseCategory} />
-            </FormSection>}
-            {hasExistingBusiness && <FormSection label="운영 중인 사업의 건설업 관련 여부">
+            </FormSection>
+            <FormSection label="운영 중인 사업의 건설업 관련 여부">
               <ChoiceButtonGroup columnsClassName="grid-cols-2" options={[{ label: "건설업 관련", value: "CONSTRUCTION_RELATED" }, { label: "건설업 외", value: "NON_CONSTRUCTION_RELATED" }]}
                 value={currentSector} onChange={value => { setCurrentSector(value); setCurrentSectorDetail(""); }} />
               <Label htmlFor="current-sector-detail">현재 운영 중인 업종명</Label>
               <Input id="current-sector-detail" value={currentSectorDetail} onChange={e => setCurrentSectorDetail(e.target.value)} />
-            </FormSection>}
+            </FormSection>
           </div>
         )}
-        {selectedPurpose === "survey" && industry === "electrical" && (
-          <FormSection label="실태조사 대상 보유 면허">
-            <Input aria-label="실태조사 대상 보유 면허" maxLength={100} value={heldLicense} onChange={e => setHeldLicense(e.target.value)} />
-          </FormSection>
-        )}
-        {purposeMessage && <p role="status" className="text-sm text-amber-900">{purposeMessage}</p>}
-        {industry !== "construction" && isSelectionComplete && (
+        {(purposeMessage || surveyWarning) && <p role="status" className="text-sm text-amber-900">{purposeMessage || surveyWarning}</p>}
+        {isSelectionComplete && (
           <div ref={financialSectionRef} className="space-y-8 scroll-mt-6">
             <AssetScaleField
               id={`${industry}Asset`}
-              value={(activeFinancialData as any).assetScale}
-              onChange={(value) => {
-                if (commonProjectPurpose === "license") setLicenseData((data) => ({ ...data, assetScale: value }));
-                else if (commonProjectPurpose === "periodic") setPeriodicData((data) => ({ ...data, assetScale: value }));
-                else if (commonProjectPurpose === "survey") setSurveyData((data) => ({ ...data, assetScale: value }));
-                else setOtherData((data) => ({ ...data, assetScale: value }));
-              }}
+              value={financialData.assetScale}
+              onChange={(assetScale) => setFinancialData(data => ({ ...data, assetScale }))}
               guide={tabGuides[commonProjectPurpose]}
               hideTotalAssets={currentBusinessStatus === "startup"}
               capitalId={`${industry}Capital`}
-              capitalValue={(activeFinancialData as any).capitalScale}
-              capitalOnChange={(value) => {
-                if (commonProjectPurpose === "license") setLicenseData((data) => ({ ...data, capitalScale: value }));
-                else if (commonProjectPurpose === "periodic") setPeriodicData((data) => ({ ...data, capitalScale: value }));
-                else if (commonProjectPurpose === "survey") setSurveyData((data) => ({ ...data, capitalScale: value }));
-                else setOtherData((data) => ({ ...data, capitalScale: value }));
-              }}
+              capitalValue={financialData.capitalScale}
+              capitalOnChange={(capitalScale) => setFinancialData(data => ({ ...data, capitalScale }))}
             />
             {isFinancialInfoValid && <div ref={deadlineSectionRef} className="scroll-mt-6">
               <DeadlineField
@@ -2052,7 +1776,7 @@ export function CreateProject() {
             type="button"
             variant="outline"
             className="h-14 text-lg"
-            onClick={purpose ? handleDetailPrevious : () => navigate(isLoggedIn ? "/client/company-info" : "/check-request?method=phone")}
+            onClick={() => navigate(isLoggedIn ? "/client/company-info" : "/check-request?method=phone")}
           >
             이전
           </Button>

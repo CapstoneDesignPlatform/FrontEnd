@@ -4,7 +4,7 @@ export type { ExpertVerificationStatus } from "./expertVerification";
 
 export type JobPostTypeCode = "LICENSE" | "SURVEY" | "PERIODIC_REPORT" | "ETC";
 
-export type JobPostTypeLabel = "필요 면허" | "실태 조사" | "주기적 신고" | "기타";
+export type JobPostTypeLabel = "필요 면허" | "실태 조사" | "등록기준 신고" | "기타";
 
 export type JobPostType = JobPostTypeLabel;
 

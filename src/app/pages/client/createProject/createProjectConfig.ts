@@ -12,7 +12,9 @@ export const industryLabels: Record<string, string> = {
   electrical: "전기공사업",
   information: "정보통신공사업",
   fire: "소방시설공사업",
-  pharmaceutical: "의약품도매상",
+  pharmaceutical: "의약품",
+  forestry: "산림",
+  "national-heritage": "국가유산",
   other: "기타",
 };
 
@@ -56,7 +58,7 @@ export const supportedDetailIndustries = new Set(Object.keys(industryLabels));
 
 export const projectTabLabels: Record<ProjectTab, string> = {
   license: "필요 면허",
-  periodic: "주기적 신고",
+  periodic: "등록기준 신고",
   survey: "실태 조사",
   other: "기타",
 };
@@ -88,7 +90,7 @@ export const tabGuides: Record<ProjectTab, { title: string; items: string[] }> =
     ],
   },
   periodic: {
-    title: "주기적 신고 의뢰 가이드",
+    title: "등록기준 신고 의뢰 가이드",
     items: [
       "사업자 유형을 정확히 선택해주세요",
       "자산 규모를 정확히 입력해주세요",

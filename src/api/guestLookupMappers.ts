@@ -16,10 +16,23 @@ const industryLabels: Record<string, string> = {
   ETC: "기타",
   FIRE_FIGHTING: "소방시설공사업",
   INFORMATION_COMMUNICATION: "정보통신공사업",
-  PHARMACEUTICAL: "의약품도매상",
+  PHARMACEUTICAL: "의약품",
+  FORESTRY: "산림",
+  NATIONAL_HERITAGE: "국가유산",
 };
 
 const purposeLabels: Record<string, string> = {
+  NEW_REGISTRATION: "신규 등록",
+  ADDITIONAL_REGISTRATION: "추가 등록",
+  CHANGE_DIAGNOSIS: "변경 관련 진단",
+  SURVEY_RESPONSE: "실태조사 대응",
+  NEW_PERMIT: "신규 허가 취득",
+  BUSINESS_TRANSFER: "양도·양수",
+  CAPITAL_CHANGE: "자본금 변경",
+  CAPITAL_CONFIRMATION: "자본금 확인",
+  ACQUISITION_TRANSFER: "양수·양도",
+  MERGER: "합병",
+  REGISTRATION_STANDARD_REPORT: "등록기준 신고",
   REQUIRED_LICENSE: "면허 등록",
   STATUS_INVESTIGATION: "실태조사",
   ETC: "기타",
@@ -61,7 +74,7 @@ export function mapGuestAnnouncements(value: unknown): GuestAnnouncementSummary[
     const status = text(item.status);
     return {
       code: text(item.announcement_code),
-      title: [label(industryLabels, item.industry), label(purposeLabels, item.purpose), text(item.required_license)]
+      title: item.industry === "INFORMATION_COMMUNICATION" && !item.purpose ? "정보통신공사업 진단" : [label(industryLabels, item.industry), label(purposeLabels, item.purpose), text(item.required_license)]
         .filter(Boolean)
         .join(" · ") || "의뢰",
       businessOwnerType: label(businessOwnerTypeLabels, item.business_owner_type),

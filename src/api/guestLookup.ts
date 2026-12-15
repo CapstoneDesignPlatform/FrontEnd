@@ -110,7 +110,7 @@ export interface GuestClientInfo {
 
 export const guestAnnouncementActions = {
   create(token: string, clientInfo: GuestClientInfo, announcement: import("../app/pages/client/createProject/announcementPayload").AnnouncementCreatePayload) {
-    return call(() => apiClient.post<{ announcement_code: string }>("/announcements/guest", {
+    return call(() => apiClient.post<{ announcement_code: string; warning?: string }>("/announcements/guest", {
       headers: phoneTokenHeader(token), body: { clientInfo: buildGuestClientInfoRequest(clientInfo, formatGuestContact(clientInfo.contact)), announcement },
     }));
   },

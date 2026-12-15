@@ -170,7 +170,7 @@ const mockExpertJobItemsDto: JobPostListItemDto[] = [
     announcement_code: "MOCK-0007",
     company_id: 7,
     company_name: "(주)전력기술",
-    title: "전기공사업 주기적 신고 대행",
+    title: "전기공사업 등록기준 신고 대행",
     industry: "전기공사업",
     job_type: "PERIODIC_REPORT",
     business_type: "법인 사업자",

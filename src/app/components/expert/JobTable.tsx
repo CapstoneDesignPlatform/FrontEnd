@@ -15,7 +15,7 @@ interface JobTableProps {
 const typeBadgeClass: Record<ExpertJobListItemVM["type"], string> = {
   "필요 면허": "border-blue-200 bg-blue-50 text-blue-700",
   "실태 조사": "border-blue-200 bg-blue-50 text-blue-700",
-  "주기적 신고": "border-amber-200 bg-amber-50 text-amber-700",
+  "등록기준 신고": "border-amber-200 bg-amber-50 text-amber-700",
   기타: "border-slate-200 bg-slate-50 text-slate-700",
 };
 
@@ -34,7 +34,7 @@ function getRequirementText(project: ExpertJobListItemVM) {
     return project.currentLicense ?? "보유 면허 확인 필요";
   }
 
-  if (project.type === "주기적 신고") {
+  if (project.type === "등록기준 신고") {
     return project.currentLicense ?? project.requiredLicense ?? "정기 신고";
   }
 
