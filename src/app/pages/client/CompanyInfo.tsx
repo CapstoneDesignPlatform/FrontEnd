@@ -1,4 +1,4 @@
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { useEffect, useState, useRef } from "react";
 import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
@@ -12,6 +12,8 @@ import { useFormFields } from "../../hooks/useFormFields";
 import { apiClient, ApiError } from "../../../api/apiClient";
 import { getStoredAccessToken } from "../../../api/authTokens";
 import { isMissingCompany, requireClientInfoId } from "../../../api/companyInfoModel";
+import { formatBusinessNumber } from "../../utils/businessNumber";
+import { businessNumberError, companyInfoPayload, hasCompleteCompanyInfo, requestReturnPath, type ClientCompanyInfo } from "../../../api/clientCompanyInfo";
 import Cookies from "js-cookie"; 
 
 const REGIONS: Record<string, string[]> = {
@@ -36,6 +38,7 @@ const REGIONS: Record<string, string[]> = {
 
 const initialCompanyInfoForm = {
   companyName: "",
+  businessNumber: "",
   representative: "",
   managerName: "",
   province: "",
@@ -53,6 +56,9 @@ const EMAIL_DOMAINS = [
 
 export function CompanyInfo() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const nextPath = requestReturnPath(searchParams.get("next"));
+  const [existingInfo, setExistingInfo] = useState<ClientCompanyInfo | null>(null);
   const { handleChange, values: formData, setValues } = useFormFields(initialCompanyInfoForm);
   const [managerNameError, setManagerNameError] = useState("");
   const [emailId, setEmailId] = useState("");
@@ -72,11 +78,21 @@ export function CompanyInfo() {
     let active = true;
     setChecking(true);
     setCheckError('');
-    void apiClient.get<unknown>('/client-info').then(data => {
+    void apiClient.get<ClientCompanyInfo>('/client-info').then(data => {
       const id = requireClientInfoId(data);
       if (!active) return;
       Cookies.set('CLIENT_INFO_ID', String(id), { expires: 1 });
-      navigate('/client/create-project', { replace: true });
+      if (hasCompleteCompanyInfo(data)) {
+        navigate(nextPath, { replace: true });
+        return;
+      }
+      setExistingInfo(data);
+      setValues({ ...initialCompanyInfoForm, companyName: data.companyName ?? "", businessNumber: formatBusinessNumber(data.businessNumber ?? ""), representative: data.representativeName ?? "", managerName: data.managerName ?? "", email: data.email ?? "" });
+      setContactPhone(data.contact ?? "");
+      const at = (data.email ?? "").lastIndexOf("@");
+      setEmailId(at < 0 ? data.email ?? "" : data.email!.slice(0, at));
+      setEmailDomain(at < 0 ? "" : data.email!.slice(at + 1));
+      setEmailDomainOption("custom");
     }).catch(error => {
       if (!active) return;
       if (error instanceof ApiError && isMissingCompany(error.status, error.message)) {
@@ -88,7 +104,7 @@ export function CompanyInfo() {
         : error instanceof Error ? error.message : '기업 정보를 조회하지 못했습니다. 다시 시도해 주세요.');
     }).finally(() => { if (active) setChecking(false); });
     return () => { active = false; };
-  }, [isLoggedIn, navigate, retryKey]);
+  }, [isLoggedIn, navigate, nextPath, retryKey, setValues]);
 
   // 연락처 포매터 (010-0000-0000)
   const formatPhoneNumber = (value: string) => {
@@ -110,15 +126,19 @@ export function CompanyInfo() {
 
     if (checking || checkError || saveLock.current) return;
     if (!isLoggedIn) { toast.error("비회원 의뢰는 휴대폰 인증 연결 후 이용할 수 있습니다."); return; }
-    if (!/^010\d{8}$/.test(contactPhone.replace(/\D/g, ""))) { toast.error("휴대폰 번호 11자리를 입력해 주세요."); return; }
+    const savedContact = existingInfo && contactPhone === existingInfo.contact ? existingInfo.contact : formatPhoneNumber(contactPhone);
+    if (!/^\d{2,3}-\d{3,4}-\d{4}$/.test(savedContact)) { toast.error("연락처 형식을 확인해 주세요."); return; }
 
-    if (!formData.managerName.trim()) {
+    if (!existingInfo && !formData.managerName.trim()) {
       setManagerNameError("담당자명을 입력해 주세요.");
       return;
     }
 
-    if (emailId && !emailDomain) {
-      toast.error("이메일 도메인을 입력하거나 선택해 주세요.");
+    if (!formData.representative.trim()) { toast.error("대표자명을 입력해 주세요."); return; }
+    const numberError = businessNumberError(formData.businessNumber);
+    if (numberError) { toast.error(numberError); return; }
+    if (!emailId || !emailDomain) {
+      toast.error("이메일을 입력해 주세요.");
       return;
     }
 
@@ -132,22 +152,24 @@ export function CompanyInfo() {
     setSaving(true);
 
     const selectedAddress = [formData.province, formData.district].filter(Boolean).join(" ");
-    const payload = {
+    const payload = companyInfoPayload(existingInfo, {
+      companyName: formData.companyName.trim(),
+      businessNumber: formData.businessNumber,
+      representativeName: formData.representative.trim(),
       managerName: formData.managerName.trim(),
-      contact: formatPhoneNumber(contactPhone),
-      ...(formData.companyName.trim() && { companyName: formData.companyName.trim() }),
-      ...(formData.representative.trim() && { representativeName: formData.representative.trim() }),
-      ...(selectedAddress && { address: selectedAddress }),
-      ...(formData.email.trim() && { email: formData.email.trim() }),
-    };
+      contact: savedContact,
+      email: formData.email.trim(),
+      address: selectedAddress,
+    });
 
     try {
-      const endpoint = isLoggedIn ? "/client-info" : "/client-info/guest";
-      const data = await apiClient.post<unknown>(endpoint, { body: payload });
+      const data = existingInfo
+        ? await apiClient.request<unknown>("/client-info", { method: "PUT", body: payload })
+        : await apiClient.post<unknown>("/client-info", { body: payload });
       const newId = requireClientInfoId(data);
       Cookies.set("CLIENT_INFO_ID", String(newId), { expires: 1 });
       toast.success("기업 정보가 저장되었습니다!");
-      navigate("/client/create-project");
+      navigate(nextPath, { state: { companyInfoReviewed: newId } });
     } catch (err) {
       if (err instanceof ApiError && [401, 403].includes(err.status)) {
         setCheckError('의뢰인 계정으로 다시 로그인한 후 진행해 주세요.');
@@ -165,7 +187,7 @@ export function CompanyInfo() {
       <Alert className="mb-6 border-blue-200 bg-blue-50">
         <Info className="h-4 w-4 text-blue-600" />
         <AlertDescription className="text-blue-800">
-          회원가입 없이 간편하게 기업진단을 의뢰할 수 있습니다.
+          사업자등록번호 없이도 의뢰를 등록할 수 있습니다. 전문가 입찰을 받으려면 회사명과 사업자등록번호가 모두 필요하며, 마이페이지의 기업 정보에서 나중에 보완할 수 있습니다.
         </AlertDescription>
       </Alert>
 
@@ -176,6 +198,7 @@ export function CompanyInfo() {
             아는 범위에서 정확하게 입력해 주세요.
             <br />
             구체적인 기업 정보는 전문가가 보다 합리적인 수수료를 제안하는 데 도움이 됩니다.
+            {existingInfo && <span className="mt-2 block text-blue-700">기존 기업 정보를 불러왔습니다. 누락된 정보를 보완하거나 현재 정보로 계속할 수 있습니다.</span>}
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -192,17 +215,23 @@ export function CompanyInfo() {
               </div>
               <div className="space-y-2">
                 <div className="flex items-baseline gap-2">
-                  <Label htmlFor="representative">대표자명</Label>
+                  <Label htmlFor="representative">대표자명 <span className="text-red-500">* 필수</span></Label>
                 </div>
-                <Input id="representative" name="representative" placeholder="홍길동" value={formData.representative} onChange={handleChange} />
+                <Input id="representative" name="representative" placeholder="홍길동" value={formData.representative} onChange={handleChange} required maxLength={50} />
               </div>
             </div>
 
+            <div className="space-y-2">
+              <Label htmlFor="businessNumber">사업자등록번호 <span className="text-muted-foreground">(선택)</span></Label>
+              <Input id="businessNumber" name="businessNumber" value={formData.businessNumber} placeholder="000-00-00000" inputMode="numeric" maxLength={12}
+                onChange={event => setValues(current => ({ ...current, businessNumber: formatBusinessNumber(event.target.value) }))} />
+              <p className="text-xs text-gray-500">입력하는 경우 숫자 10자리를 입력해 주세요. 창업 예정자는 번호 없이 계속할 수 있습니다.</p>
+            </div>
             <div className="grid md:grid-cols-2 gap-4">
               <div className="space-y-2">
                 <div className="flex items-baseline gap-2">
                   <Label htmlFor="managerName">담당자명</Label>
-                  <span className="text-[11px] text-red-500">* 필수</span>
+                  {!existingInfo && <span className="text-[11px] text-red-500">* 필수</span>}
                 </div>
                 <Input
                   id="managerName"
@@ -213,6 +242,8 @@ export function CompanyInfo() {
                     handleChange(event);
                     if (managerNameError) setManagerNameError("");
                   }}
+                  required={!existingInfo}
+                  maxLength={50}
                   aria-invalid={!!managerNameError}
                   aria-describedby={managerNameError ? "managerName-error" : undefined}
                 />
@@ -222,13 +253,13 @@ export function CompanyInfo() {
               </div>
               <div className="space-y-2">
                 <div className="flex items-baseline gap-2">
-                  <Label htmlFor="phone">연락처</Label>
+                  <Label htmlFor="phone">연락처 <span className="text-red-500">* 필수</span></Label>
                 </div>
                 <Input 
                   id="phone" 
                   name="phone" 
                   type="tel" 
-                  value={formatPhoneNumber(contactPhone)}
+                  value={existingInfo && contactPhone === existingInfo.contact ? contactPhone : formatPhoneNumber(contactPhone)}
                   onChange={(event) => setContactPhone(formatPhoneNumber(event.target.value))}
                   required
                   maxLength={13}
@@ -286,11 +317,12 @@ export function CompanyInfo() {
               </div>
               <div className="space-y-2">
                 <div className="flex items-baseline gap-2">
-                  <Label htmlFor="email">이메일</Label>
+                  <Label htmlFor="email">이메일 <span className="text-red-500">* 필수</span></Label>
                 </div>
                 <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)_minmax(0,0.8fr)] items-center gap-2">
                   <Input
                     id="email"
+                    required
                     aria-label="이메일 아이디"
                     value={emailId}
                     onChange={(event) => {
@@ -301,6 +333,7 @@ export function CompanyInfo() {
                   />
                   <span className="text-sm text-gray-500">@</span>
                   <Input
+                    required
                     aria-label="이메일 도메인"
                     value={emailDomain}
                     readOnly={emailDomainOption !== "custom"}

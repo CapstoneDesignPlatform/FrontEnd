@@ -17,3 +17,7 @@ export function compareBidAmounts(a: AnnouncementBid, b: AnnouncementBid) {
 export function canChooseExpertCandidate(project: Stage, bid: AnnouncementBid) {
   return canSelectExpert(project, bid);
 }
+
+export function canViewBidContact(progressStep?: number) {
+  return typeof progressStep === 'number' && progressStep >= 3;
+}

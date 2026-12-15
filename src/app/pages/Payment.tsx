@@ -120,7 +120,7 @@ function ServicePaymentScreen({ code }: { code: string }) {
       {paid ? <Card><CardContent className="space-y-4 pt-6"><div className="flex items-center gap-2 font-semibold text-green-700"><ShieldCheck className="size-5" />서버에서 결제 완료를 확인했습니다.</div><Button asChild><Link to={detailPath}>의뢰 진행 상황 보기</Link></Button></CardContent></Card> : <Card><CardContent className="space-y-4 pt-6">
         <div className="flex items-center gap-2 font-medium"><CreditCard className="size-5 text-blue-700" />신용·체크카드</div>
         {bid && canOpenPayment(context) ? <>
-          <p className="text-sm leading-6 text-slate-600">결제하기를 누르면 카드사의 결제창이 열립니다. 결제 확인을 마치면 진단이 시작되고 선정 전문가의 연락처가 공개됩니다.</p>
+          <p className="text-sm leading-6 text-slate-600">선정 전문가의 전화번호는 전문가 상세보기에서 확인할 수 있습니다. 결제하기를 누르면 카드사의 결제창이 열리며, 결제 확인을 마치면 진단이 시작됩니다.</p>
           <label className="flex items-start gap-2 text-sm leading-6"><input type="checkbox" className="mt-1.5" checked={agreed} disabled={busy} onChange={e => setAgreed(e.target.checked)} />위 의뢰와 최종 합의 금액을 확인했으며 결제에 동의합니다.</label>
           <Button className="w-full" disabled={busy || !agreed} onClick={() => void perform(async () => {
             assertSession();

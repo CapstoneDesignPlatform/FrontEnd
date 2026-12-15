@@ -1,3 +1,4 @@
+import { canViewBidContact } from "../../../api/clientBidRules";
 import { BidExpertDetailButton } from '../../components/common/BidExpertDetailButton';
 import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -35,6 +36,7 @@ export function ExpertSelection({ project, disabled, busy, onClose, onSelect, de
       <div className={hasSelection ? '' : 'grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_360px]'}>
         <section aria-label={hasSelection ? '선정 전문가' : '입찰 전문가 목록'} className="min-w-0 space-y-4">
           <div className="flex items-center justify-between gap-3"><h2 className="flex items-center gap-2 font-semibold text-slate-900"><Users className="size-5 text-primary" />{hasSelection ? '선정 전문가' : `도착한 제안 ${bids.length}건`}</h2>{!hasSelection && !!bids.length && <span className="text-xs text-slate-500">입찰 금액 낮은 순</span>}</div>
+          <p className="text-sm text-slate-600">{canViewBidContact(project.progress_step) ? "전문가 상세보기에서 전화번호를 확인하고 최종 금액을 협의해 주세요." : "입찰 마감 후 전문가 상세보기에서 전화번호가 공개됩니다."}</p>
           {!visibleBids.length && <div className="rounded-xl border border-dashed border-slate-300 px-6 py-12 text-center"><Users className="mx-auto mb-3 size-8 text-slate-400" /><p className="font-medium text-slate-700">{hasSelection ? '선정 전문가 정보를 불러오지 못했습니다.' : '아직 도착한 제안이 없습니다.'}</p><p className="mt-2 text-sm text-slate-500">{hasSelection ? '새로고침해 다시 확인해 주세요.' : '전문가가 입찰하면 이곳에서 비교할 수 있습니다.'}</p></div>}
           {visibleBids.map((bid, index) => {
             const active = selecting && selectedId === bid.bid_id;
@@ -48,7 +50,7 @@ export function ExpertSelection({ project, disabled, busy, onClose, onSelect, de
               </div>
               <div className="mt-5 flex flex-wrap items-end justify-between gap-4 border-t border-slate-100 pt-4">
                 <div><p className="text-xs text-slate-500">{chosen ? '최종 합의 금액' : '제안 금액'}</p><p className="mt-1 text-2xl font-bold tracking-tight text-slate-900">{formatAmount(chosen ? bid.final_amount : bid.bid_amount)}</p></div>
-                <BidExpertDetailButton expertUserId={bid.expert_user_id} />
+                <BidExpertDetailButton expertUserId={bid.expert_user_id} showContact={canViewBidContact(project.progress_step)} />
                 {canChoose && <Button className="min-h-10 min-w-32" variant={active ? 'default' : 'outline'} disabled={disabled} aria-pressed={active} onClick={() => {
                   setSelectedId(bid.bid_id!);
                   setAmount(bid.bid_amount == null ? '' : String(bid.bid_amount));
@@ -61,7 +63,7 @@ export function ExpertSelection({ project, disabled, busy, onClose, onSelect, de
                 }}>{active ? <><Check />선택한 전문가</> : <>이 전문가 선택<ArrowRight /></>}</Button>}
                 {!canChoose && !chosen && <span className="text-sm text-slate-500">{{ REJECTED: '미선정', WITHDRAWN: '철회된 입찰' }[bid.status ?? ''] || (reviewing && bid.status === 'PENDING' ? '입찰 마감 후 선택할 수 있습니다.' : '선택할 수 없는 제안입니다.')}</span>}
               </div>
-              {chosen && project.progress_step === 3 && <p className="mt-4 text-sm text-slate-500">진단 시작 후 연락처가 공개됩니다.</p>}
+              {chosen && project.progress_step === 3 && <p className="mt-4 text-sm text-slate-500">입찰 마감 후 전문가 상세보기에서 전화번호를 확인하고 최종 금액을 협의할 수 있습니다.</p>}
               {chosen && (project.progress_step ?? 0) >= 4 && (bid.phone || bid.email) && <div className="mt-4 flex flex-wrap gap-x-5 gap-y-2 border-t border-slate-100 pt-4 text-sm text-slate-600">
                 {bid.phone && <span className="inline-flex items-center gap-2 break-all"><Phone className="size-4 shrink-0" />{bid.phone}</span>}
                 {bid.email && <span className="inline-flex items-center gap-2 break-all"><Mail className="size-4 shrink-0" />{bid.email}</span>}

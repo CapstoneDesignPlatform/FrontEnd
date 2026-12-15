@@ -1,3 +1,4 @@
+import { canViewBidContact } from "../../../api/clientBidRules";
 import { BidExpertDetailButton } from '../../components/common/BidExpertDetailButton';
 import { clientProgressSteps } from "../../../api/clientAnnouncementsModel";
 import { Link } from 'react-router-dom';
@@ -21,8 +22,8 @@ export function BidSummary({ bids, progressStep }: { bids: AnnouncementBid[]; pr
   return <div className="space-y-3">{bids.map((bid, index) => <div key={bid.bid_id ?? index} className="rounded-lg border p-4 text-sm">
     <div className="flex flex-wrap items-center gap-2"><strong>{bid.expert_name || '이름 미제공'}</strong><span className="text-slate-500">{bid.business_name || '업체명 미제공'}</span><Badge variant="outline">{{ PENDING: '대기', SELECTED: '선정', REJECTED: '미선정' }[bid.status ?? bid.result ?? ''] ?? '상태 확인 필요'}</Badge></div>
     <div className="mt-2 flex flex-wrap gap-x-6 gap-y-2"><span>입찰 금액: {formatAmount(bid.bid_amount)}</span><span>최종 금액: {formatAmount(bid.final_amount)}</span></div>
-    <div className="mt-3"><BidExpertDetailButton expertUserId={bid.expert_user_id} /></div>
-    {(bid.status === 'SELECTED' || bid.result === 'SELECTED') && progressStep === 3 && <p className="mt-2 text-slate-500">진단 시작 후 연락처가 공개됩니다.</p>}
+    <div className="mt-3"><BidExpertDetailButton expertUserId={bid.expert_user_id} showContact={canViewBidContact(progressStep)} /></div>
+    {(bid.status === 'SELECTED' || bid.result === 'SELECTED') && progressStep === 3 && <p className="mt-2 text-slate-500">입찰 마감 후 전문가 상세보기에서 전화번호를 확인하고 최종 금액을 협의할 수 있습니다.</p>}
     {(bid.status === 'SELECTED' || bid.result === 'SELECTED') && (progressStep ?? 0) >= 4 && (bid.phone || bid.email) && <p className="mt-2 break-all text-slate-600">연락처: {[bid.phone, bid.email].filter(Boolean).join(' · ')}</p>}
   </div>)}</div>;
 }
@@ -41,7 +42,7 @@ export function MyAnnouncementsView({ mode }: { mode: 'list' | 'mypage' }) {
   const { data, error, isLoading, reload } = useAsyncData(getMyAnnouncements);
   const current = data?.current_announcement;
   const past = data?.past_announcements ?? [];
-  return <div className="space-y-6"><div className="flex flex-wrap items-center justify-between gap-3"><div><h1 className="text-3xl">{mode === 'list' ? '내 의뢰 목록' : '마이페이지'}</h1><p className="mt-2 text-slate-500">등록한 의뢰와 진행 현황을 확인하세요.</p></div><div className="flex gap-2"><Button variant="outline" onClick={reload} disabled={isLoading}>새로고침</Button><Button asChild><Link to="/client/create-project">새 의뢰 작성</Link></Button></div></div>
+  return <div className="space-y-6"><div className="flex flex-wrap items-center justify-between gap-3"><div><h1 className="text-3xl">{mode === 'list' ? '내 의뢰 목록' : '마이페이지'}</h1><p className="mt-2 text-slate-500">등록한 의뢰와 진행 현황을 확인하세요.</p></div><div className="flex gap-2"><Button variant="outline" onClick={reload} disabled={isLoading}>새로고침</Button><Button asChild><Link to="/client/company-info">새 의뢰 작성</Link></Button></div></div>
     <QueryFeedback loading={isLoading} error={error} retry={reload} />
     {!isLoading && !error && data && <>{current && <RequestProgressCard labels={clientProgressSteps} status={current.status} progressStep={current.progress_step} />}<section className="space-y-3"><h2 className="text-xl font-semibold">현재 의뢰</h2>{current ? <SummaryCard project={current} current /> : <p className="rounded-lg border p-6 text-slate-500">현재 진행 중인 의뢰가 없습니다.</p>}</section><section className="space-y-3"><h2 className="text-xl font-semibold">이전 의뢰</h2>{past.length ? past.map(project => <SummaryCard key={project.id} project={project} />) : <p className="text-slate-500">이전 의뢰가 없습니다.</p>}</section></>}
   </div>;

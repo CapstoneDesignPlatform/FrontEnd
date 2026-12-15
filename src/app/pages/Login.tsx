@@ -132,6 +132,7 @@ export function Login() {
           <CardDescription>계정에 로그인하여 서비스를 이용하세요.</CardDescription>
         </CardHeader>
         <CardContent>
+          {searchParams.get("signup") === "complete" && <p role="status" className="mb-4 rounded-md bg-blue-50 p-3 text-sm text-blue-900">회원가입이 완료되었습니다. 가입한 계정으로 로그인하면 의뢰 작성을 이어갑니다.</p>}
           <form onSubmit={handleSubmit} className="space-y-4">
             <Button
               type="button"

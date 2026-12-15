@@ -8,6 +8,7 @@ import { Textarea } from "../../components/ui/textarea";
 import { Edit, Save, X, Info } from "lucide-react";
 import { toast } from "sonner";
 import { userInstance } from "../../../api/instance"; 
+import { businessNumberError } from "../../../api/clientCompanyInfo";
 import { formatBusinessNumber } from "../../utils/businessNumber";
 import DaumPostcodeEmbed from "react-daum-postcode";
 
@@ -15,6 +16,7 @@ const emptyCompanyInfo = {
   companyName: "",
   businessNumber: "",
   representative: "",
+  managerName: "",
   address: "",
   phoneNumber: "",
   email: "",
@@ -26,6 +28,10 @@ export function CompanyInfoView() {
   const navigate = useNavigate();
   const [isEditing, setIsEditing] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
+  const [hasCompany, setHasCompany] = useState(false);
+  const [loadError, setLoadError] = useState("");
+  const [retry, setRetry] = useState(0);
+  const [saving, setSaving] = useState(false);
   const [companyInfo, setCompanyInfo] = useState(emptyCompanyInfo);
   const [editedInfo, setEditedInfo] = useState(emptyCompanyInfo);
   
@@ -76,15 +82,21 @@ export function CompanyInfoView() {
 
   // ── 조회 ─────────────────────────────────────────────────────────────────
   useEffect(() => {
+    let active = true;
     const fetchCompanyInfo = async () => {
+      setIsLoading(true);
+      setLoadError("");
       try {
         const res = await userInstance.get("/client-info");
+        if (!active) return;
         if (res.data.success) {
+          setHasCompany(true);
           const d = res.data.data;
           const mapped = {
             companyName: d.companyName ?? "",
-            businessNumber: d.businessNumber ?? "",
+            businessNumber: formatBusinessNumber(d.businessNumber ?? ""),
             representative: d.representativeName ?? "",
+            managerName: d.managerName ?? "",
             address: d.address ?? "",
             phoneNumber: d.contact ?? "",
             email: d.email ?? "",
@@ -95,15 +107,16 @@ export function CompanyInfoView() {
           setEditedInfo(mapped);
         }
       } catch (err: any) {
-        if (err.response?.status !== 404) {
-          toast.error(err.response?.data?.message || "기업 정보를 불러오지 못했습니다.");
-        }
+        if (!active) return;
+        if (err.response?.status === 404) setHasCompany(false);
+        else setLoadError(err.response?.data?.message || "기업 정보를 불러오지 못했습니다.");
       } finally {
-        setIsLoading(false);
+        if (active) setIsLoading(false);
       }
     };
     fetchCompanyInfo();
-  }, []);
+    return () => { active = false; };
+  }, [retry]);
 
   const handleEdit = () => {
     setIsEditing(true);
@@ -116,13 +129,19 @@ export function CompanyInfoView() {
   };
 
   const handleSave = async () => {
+    if (saving) return;
+    const numberError = businessNumberError(editedInfo.businessNumber);
+    if (numberError) { toast.error(numberError); return; }
+    if (!editedInfo.representative.trim() || !editedInfo.phoneNumber.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(editedInfo.email.trim())) { toast.error("대표자명, 연락처와 이메일을 확인해 주세요."); return; }
+    setSaving(true);
     try {
       const payload = {
         representativeName: editedInfo.representative,
         contact: editedInfo.phoneNumber,
         email: editedInfo.email,
         companyName: editedInfo.companyName,
-        businessNumber: editedInfo.businessNumber,
+        businessNumber: editedInfo.businessNumber || null,
+        managerName: editedInfo.managerName,
         address: editedInfo.address,
         website: editedInfo.website,
         description: editedInfo.description,
@@ -136,15 +155,17 @@ export function CompanyInfoView() {
       }
     } catch (err: any) {
       toast.error(err.response?.data?.message || "수정 중 오류가 발생했습니다.");
-    }
+    } finally { setSaving(false); }
   };
 
   if (isLoading) {
     return <div className="flex items-center justify-center py-20 text-gray-500">불러오는 중...</div>;
   }
 
+  if (loadError) return <div role="alert" className="space-y-3 p-6"><p>{loadError}</p><Button onClick={() => setRetry(value => value + 1)}>다시 조회</Button></div>;
+
   // ── ✨ 404 대응: 등록된 정보가 없을 때 보여주는 세련된 화면 ──
-  if (!companyInfo.companyName) {
+  if (!hasCompany) {
     return (
       <Card className="border-dashed border-2 bg-gray-50/50">
         <CardContent className="flex flex-col items-center justify-center py-16 text-center">
@@ -169,6 +190,8 @@ export function CompanyInfoView() {
 
   return (
     <div className="space-y-8">
+      <p className="mb-4 text-sm text-blue-800">전문가 입찰을 받으려면 회사명과 사업자등록번호가 모두 필요합니다. 번호 없이 등록한 의뢰도 여기서 기업 정보를 보완할 수 있습니다.</p>
+
       <Card>
         <CardHeader className="flex flex-row items-center justify-between">
           <CardTitle>등록된 기업 정보</CardTitle>
@@ -210,6 +233,10 @@ export function CompanyInfoView() {
                   <p className="font-semibold">{companyInfo.phoneNumber || "-"}</p>
                 </div>
                 <div>
+                  <p className="text-sm text-gray-600 mb-1">담당자명</p>
+                  <p className="font-semibold">{companyInfo.managerName || "-"}</p>
+                </div>
+                <div>
                   <p className="text-sm text-gray-600 mb-1">웹사이트</p>
                   <p className="font-semibold text-blue-600">{companyInfo.website || "-"}</p>
                 </div>
@@ -224,12 +251,16 @@ export function CompanyInfoView() {
             <form className="space-y-6">
               <div className="grid md:grid-cols-2 gap-4">
                 <div className="space-y-2">
+                  <Label htmlFor="managerName">담당자명</Label>
+                  <Input id="managerName" name="managerName" value={editedInfo.managerName} onChange={handleCustomChange} maxLength={50} />
+                </div>
+                <div className="space-y-2">
                   <Label htmlFor="companyName">기업명</Label>
                   <Input id="companyName" name="companyName" value={editedInfo.companyName} onChange={handleCustomChange} />
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="businessNumber">사업자등록번호</Label>
-                  <Input id="businessNumber" name="businessNumber" value={editedInfo.businessNumber} onChange={handleCustomChange} maxLength={12} />
+                  <Label htmlFor="businessNumber">사업자등록번호 (선택)</Label>
+                  <Input id="businessNumber" name="businessNumber" value={editedInfo.businessNumber} onChange={handleCustomChange} maxLength={12} inputMode="numeric" />
                 </div>
               </div>
               <div className="grid md:grid-cols-2 gap-4">
@@ -302,7 +333,7 @@ export function CompanyInfoView() {
               </div>
               <div className="flex gap-3 justify-end pt-4 border-t">
                 <Button type="button" variant="outline" onClick={handleCancel} className="gap-2"><X className="w-4 h-4" /> 취소</Button>
-                <Button type="button" onClick={handleSave} className="gap-2"><Save className="w-4 h-4" /> 저장</Button>
+                <Button type="button" disabled={saving} onClick={handleSave} className="gap-2"><Save className="w-4 h-4" /> 저장</Button>
               </div>
             </form>
           )}

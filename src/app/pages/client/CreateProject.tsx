@@ -1,5 +1,9 @@
 import { useState, useEffect, useRef, type FormEvent, type ReactNode, type RefObject } from "react";
-import { useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { apiClient, ApiError } from "../../../api/apiClient";
+import { isMissingCompany, requireClientInfoId } from "../../../api/companyInfoModel";
+import { companyInfoPath, hasCompleteCompanyInfo, type ClientCompanyInfo } from "../../../api/clientCompanyInfo";
+import Cookies from "js-cookie";
 import { HelpCircle } from "lucide-react";
 import { toast } from "sonner";
 
@@ -498,7 +502,12 @@ const emptyFinancialData = { capitalScale: "", assetScale: "" };
 export function CreateProject() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const guestMode = searchParams.get("mode") === "guest";
+  const location = useLocation();
+  const token = getStoredAccessToken();
+  const [access, setAccess] = useState(token ? "checking" : "ready");
+  const [accessError, setAccessError] = useState("");
+  const [retry, setRetry] = useState(0);
+  const guestMode = !token && searchParams.get("mode") === "guest";
   const requestQuery = guestMode ? "?mode=guest" : "";
   const { industry: industryParam, tab: tabParam } = useParams<{ industry?: string; tab?: string }>();
 
@@ -507,6 +516,40 @@ export function CreateProject() {
       navigate(`/client/create-project/${industryParam}${requestQuery}`, { replace: true });
     }
   }, [industryParam, tabParam, navigate, requestQuery]);
+
+  useEffect(() => {
+    if (!token) { setAccess("ready"); return; }
+    let active = true;
+    setAccess("checking");
+    setAccessError("");
+    void (async () => {
+      const response = await userInstance.get("/users/myInfo");
+      if (response.data?.data?.userType !== "CLIENT") throw new Error("의뢰인 계정으로 로그인한 후 의뢰를 작성해 주세요.");
+      const info = await apiClient.get<ClientCompanyInfo>("/client-info");
+      const id = requireClientInfoId(info);
+      if (!active) return;
+      Cookies.set("CLIENT_INFO_ID", String(id), { expires: 1 });
+      if (!hasCompleteCompanyInfo(info) && location.state?.companyInfoReviewed !== id) {
+        navigate(companyInfoPath(location.pathname), { replace: true });
+        return;
+      }
+      setAccess("ready");
+      if (searchParams.has("mode")) navigate(location.pathname, { replace: true, state: location.state });
+    })().catch(error => {
+      if (!active) return;
+      if (error instanceof ApiError && isMissingCompany(error.status, error.message)) {
+        Cookies.remove("CLIENT_INFO_ID");
+        navigate(companyInfoPath(location.pathname), { replace: true });
+        return;
+      }
+      setAccess("error");
+      setAccessError(error instanceof Error ? error.message : "기업 정보를 확인하지 못했습니다.");
+    });
+    return () => { active = false; };
+  }, [token, location.pathname, location.state, navigate, retry]);
+
+  if (access === "checking") return <p role="status" className="p-8">기업 정보를 확인하고 있습니다.</p>;
+  if (access === "error") return <div role="alert" className="space-y-3 p-8"><p>{accessError}</p><Button onClick={() => setRetry(value => value + 1)}>다시 조회</Button></div>;
 
   const initialIndustry = industries.find(option => option.value === industryParam)?.value ?? "";
   return <AnnouncementForm key={initialIndustry + requestQuery} initialIndustry={initialIndustry} guestMode={guestMode} />;

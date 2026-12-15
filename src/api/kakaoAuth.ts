@@ -204,9 +204,15 @@ export async function signupWithKakao(input: KakaoSignupInput): Promise<KakaoSes
     if (!response.data?.success || typeof data !== "object" || data === null) {
       throw new KakaoAuthError("회원가입 응답을 확인할 수 없습니다.");
     }
-    const session = await establishSession(data, input.name);
-    clearKakaoSignupToken();
-    return session;
+    try {
+      const session = await establishSession(data, input.name);
+      clearKakaoSignupToken();
+      return session;
+    } catch (error) {
+      if (input.userType !== "CLIENT") throw error;
+      clearKakaoSignupToken();
+      throw new KakaoAuthError("회원가입은 완료되었습니다. 카카오로 다시 로그인하여 의뢰 작성을 이어가 주세요.", 0, "KAKAO_SIGNUP_SESSION_FAILED");
+    }
   } catch (error) {
     throw toKakaoAuthError(error, "회원가입에 실패했습니다.");
   }

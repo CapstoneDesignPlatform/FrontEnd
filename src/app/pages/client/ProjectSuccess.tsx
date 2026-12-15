@@ -20,7 +20,7 @@ export function ProjectSuccess() {
             </div>
             <CardTitle className="text-3xl">의뢰가 성공적으로 등록되었습니다!</CardTitle>
             <CardDescription className="text-base mt-2">
-              전문가들이 곧 제안을 시작할 예정입니다.
+              회사명과 사업자등록번호가 모두 등록되면 전문가가 제안할 수 있습니다.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-6">
@@ -43,7 +43,7 @@ export function ProjectSuccess() {
                 </li>
                 <li className="flex items-start gap-2">
                   <span className="text-blue-600 font-bold">4.</span>
-                  <span>{isLoggedIn ? "전문가 후보와 제안 금액을 비교할 수 있으며, 선정 확정 기능은 준비 중입니다." : "입찰을 마감한 뒤 전문가를 선정할 수 있습니다."}</span>
+                  <span>{isLoggedIn ? "입찰 마감 후 전문가와 최종 금액을 협의하고 선정할 수 있습니다." : "입찰을 마감한 뒤 전문가를 선정할 수 있습니다."}</span>
                 </li>
               </ul>
             </div>

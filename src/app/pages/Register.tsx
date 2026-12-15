@@ -10,7 +10,8 @@ import { Checkbox } from "../components/ui/checkbox";
 import { CheckCircle2, User, FileText, X, Eye, EyeOff } from "lucide-react";
 import { TERMS_DATA, TermType } from "../../data/terms";
 import { toast } from "sonner";
-import { clearAuthTokens } from "../../api/authTokens";
+import Cookies from "js-cookie";
+import { clearAuthTokens, persistAuthTokens } from "../../api/authTokens";
 import { userInstance } from "../../api/instance";
 import { clearKakaoSignupToken, KakaoAuthError, readKakaoSignupToken, signupWithKakao } from "../../api/kakaoAuth";
 
@@ -180,10 +181,18 @@ export function Register() {
       });
       verification.reset();
       setUser(session);
-      setStep(4);
+      if (session.type === "client") {
+        toast.success("회원가입이 완료되었습니다. 기업 정보를 입력해 주세요.");
+        navigate("/client/company-info", { replace: true });
+      } else setStep(4);
     } catch (err) {
       const status = err instanceof KakaoAuthError ? err.status : 0;
       const message = err instanceof Error ? err.message : "회원가입에 실패했습니다.";
+      if (err instanceof KakaoAuthError && err.code === "KAKAO_SIGNUP_SESSION_FAILED") {
+        toast.info(err.message, { duration: 10000 });
+        navigate("/login?next=%2Fclient%2Fcompany-info&signup=complete", { replace: true });
+        return;
+      }
       if (status === 401 && err instanceof KakaoAuthError && ["INVALID_TOKEN", "EXPIRED_TOKEN", "KAKAO_SIGNUP_TOKEN_INVALID"].includes(err.code ?? "")) {
         // 가입 대기 토큰이 만료됐거나 쓸 수 없다. 카카오 로그인부터 다시 해야 한다.
         clearKakaoSignupToken();
@@ -235,13 +244,33 @@ export function Register() {
       };
 
       const res = await userInstance.post("/auth/signup", payload);
+      if (!res.data?.success) throw new Error(res.data?.message || "회원가입에 실패했습니다.");
       if (res.data.success) {
         verification.reset();
         clearAuthTokens();
         setUser(null);
         if (isSocialSignup) sessionStorage.removeItem("pendingSocialUser");
-        toast.success("회원가입이 완료되었습니다.");
-        navigate(isRequestSignup ? "/login?next=%2Fclient%2Fcompany-info" : "/", { replace: true });
+        if (userType === "client") {
+          try {
+            const response = await userInstance.post("/auth/login", { email: payload.email?.trim(), password: payload.password });
+            const data = response.data?.data;
+            if (!response.data?.success || !data?.accessToken || data.role !== "CLIENT") throw new Error("로그인 응답을 확인할 수 없습니다.");
+            persistAuthTokens(data);
+            Cookies.set("USER_ROLE", "CLIENT", { expires: 1 });
+            if (data.clientInfoId) Cookies.set("CLIENT_INFO_ID", String(data.clientInfoId), { expires: 1 });
+            setUser({ type: "client", name: payload.name || formData.name });
+            toast.success("회원가입이 완료되었습니다. 기업 정보를 입력해 주세요.");
+            navigate("/client/company-info", { replace: true });
+          } catch {
+            clearAuthTokens();
+            setUser(null);
+            toast.info("회원가입은 완료되었습니다. 다시 가입하지 말고 로그인하여 의뢰 작성을 이어가 주세요.", { duration: 10000 });
+            navigate("/login?next=%2Fclient%2Fcompany-info&signup=complete", { replace: true });
+          }
+        } else {
+          toast.success("회원가입이 완료되었습니다.");
+          navigate("/", { replace: true });
+        }
       }
     } catch (err: any) {
       if (err.response?.status === 401 && userType === "expert") verification.reset();
