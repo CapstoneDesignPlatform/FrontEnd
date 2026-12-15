@@ -20,8 +20,8 @@ export interface ConstructionAnnouncementInput {
   financial: { capital: number; capitalScale: number | null };
 }
 
-export interface AnnouncementCreatePayload {
-  industry: "CONSTRUCTION" | "ELECTRICAL" | "INFORMATION_COMMUNICATION" | "FIRE_FIGHTING" | "PHARMACEUTICAL" | "ETC";
+interface CommonPayload {
+  industry: "CONSTRUCTION" | "ETC";
   purpose: "REQUIRED_LICENSE" | "STATUS_INVESTIGATION" | "ETC";
   businessOwnerType: "CORPORATION" | "INDIVIDUAL" | "STARTUP";
   capital: number;
@@ -36,23 +36,35 @@ export interface AnnouncementCreatePayload {
   attachmentFileIds?: number[];
 }
 
+type Registration = "YES" | "NO" | "UNKNOWN";
+type License = {
+  licenseCategory?: "NEW" | "ADD";
+  operatingIndustry?: "CONSTRUCTION_RELATED" | "NON_CONSTRUCTION_RELATED";
+  operatingIndustryName?: string;
+};
+type Operating = { operatingBusiness?: boolean };
+type Purpose = "NEW_REGISTRATION" | "ADDITIONAL_REGISTRATION" | "CHANGE_DIAGNOSIS" | "SURVEY_RESPONSE"
+  | "NEW_PERMIT" | "BUSINESS_TRANSFER" | "CAPITAL_CHANGE" | "CAPITAL_CONFIRMATION"
+  | "ACQUISITION_TRANSFER" | "MERGER" | "REGISTRATION_STANDARD_REPORT" | "ETC";
+
+type DiagnosticForm =
+  | { industry: "ELECTRICAL"; electrical: Operating & { otherPurpose?: string; additionalRequest?: string } }
+  | { industry: "INFORMATION_COMMUNICATION"; informationCommunication: Operating & { registrationStatus: Registration } }
+  | { industry: "FIRE_FIGHTING"; fireFighting: License & { registrationStatus: Registration; contractorType: "GENERAL" | "SPECIALIZED"; fields?: ("MECHANICAL" | "ELECTRICAL")[]; otherPurpose?: string } }
+  | { industry: "PHARMACEUTICAL"; pharmaceutical: License & { registrationStatus: Registration; sector: "DRUG_WHOLESALER" | "MEDICAL_GAS" | "RADIOPHARMACEUTICAL"; otherPurpose?: string } }
+  | { industry: "FORESTRY"; forestry: Operating & { registrationStatus?: Registration; sectors: string[]; additionalRequest?: string } }
+  | { industry: "NATIONAL_HERITAGE"; nationalHeritage: { repairType: "GENERAL" | "SPECIALIZED" | "SUPERVISION" | "SURVEY_DESIGN"; sector?: string; otherPurpose?: string } };
+
+export type AnnouncementCreatePayload = CommonPayload | (DiagnosticForm & {
+  businessOwnerType: CommonPayload["businessOwnerType"];
+  capital: number;
+  capitalScale?: number;
+  purpose?: Purpose;
+  attachmentFileIds?: number[];
+});
+
 export function attachClientFiles<T extends AnnouncementCreatePayload>(payload: T, fileIds: number[]): T {
   return { ...payload, attachmentFileIds: fileIds };
-}
-
-const industryCodes = new Map<string, AnnouncementCreatePayload["industry"]>([
-  ["electrical", "ELECTRICAL"], ["information", "INFORMATION_COMMUNICATION"],
-  ["fire", "FIRE_FIGHTING"], ["pharmaceutical", "PHARMACEUTICAL"], ["other", "ETC"],
-]);
-
-export function industryRestriction(industry: string, pharmaceuticalTarget: string) {
-  if (industry && industry !== "construction" && !industryCodes.has(industry)) {
-    return "이 분야는 등록 API에서 아직 지원하지 않습니다.";
-  }
-  if (industry === "pharmaceutical" && pharmaceuticalTarget && pharmaceuticalTarget !== "pharmaceutical-wholesaler") {
-    return "의약품 관련 업종은 현재 의약품 도매상만 등록할 수 있습니다.";
-  }
-  return null;
 }
 
 interface NonConstructionInput {
@@ -62,77 +74,157 @@ interface NonConstructionInput {
   purpose: string;
   target: string;
   note: string;
-  heldLicense: string;
   category: string;
   currentStatus: string;
   currentDetail: string;
   businessStatus: BusinessStatus;
   hasExistingBusiness: boolean | null;
   financial: ConstructionAnnouncementInput["financial"];
+  fireType: string;
+  fireFields: string[];
+  forestryFields: string[];
+  heritageSector: string;
 }
 
-export function purposeRestriction(input: Pick<NonConstructionInput, "industry" | "purpose" | "registrationStatus" | "note">) {
-  if (input.industry === "fire" && input.purpose === "survey" && input.registrationStatus !== "yes") {
-    return "소방 실태조사는 보유 면허가 필요합니다. 등록 보유 여부와 면허 종류를 확인해 주세요.";
-  }
-  if (["survey", "new-license", "license"].includes(input.purpose) && input.note.trim()) {
-    return "이 목적은 추가 내용을 저장할 수 없습니다. 추가 입력을 비우거나 목적을 변경해 주세요.";
-  }
-  return null;
+function choice<const T extends string>(options: Record<string, T>, key: string, label: string): T {
+  if (!Object.prototype.hasOwnProperty.call(options, key)) throw new Error(label + " 항목을 선택해 주세요.");
+  return options[key];
 }
 
-const purposesByIndustry: Record<string, readonly string[]> = {
-  electrical: ["license", "periodic", "survey", "transfer"],
-  information: ["license", "capital-check", "transfer", "merger", "other"],
-  fire: ["new-license", "change", "transfer", "survey"],
-  pharmaceutical: ["new-license", "transfer", "capital-change"],
-  other: ["custom"],
-};
+function multiple<const T extends string>(options: Record<string, T>, keys: string[], label: string) {
+  if (!keys?.length) throw new Error(label + " 항목을 선택해 주세요.");
+  return [...new Set(keys)].map(key => choice(options, key, label));
+}
 
-const otherPurposes: Record<string, [NonNullable<AnnouncementCreatePayload["diagnosisReason"]>, string]> = {
-  periodic: ["ETC", "등록기준 신고"], "capital-check": ["ETC", "자본금 확인"],
-  transfer: ["TRANSFER", "양도·양수"], merger: ["MERGER", "합병"],
-  "capital-change": ["CAPITAL_CHANGE", "자본금 변경"], change: ["ETC", "변경 관련 진단"],
-  other: ["ETC", "기타"], custom: ["ETC", "기타"],
-};
+export function requiresLicense(input: Pick<NonConstructionInput, "industry" | "purpose" | "pharmaceuticalTarget">) {
+  return input.purpose === "new-license" && (input.industry === "fire" ||
+    (input.industry === "pharmaceutical" && input.pharmaceuticalTarget === "pharmaceutical-wholesaler"));
+}
+
+function licenseDetails(input: NonConstructionInput): License {
+  if (input.businessStatus === "startup" || !requiresLicense(input)) return {};
+  const operatingIndustryName = input.currentDetail.trim();
+  return {
+    licenseCategory: choice({ NEW: "NEW", ADD: "ADD" }, input.category, "면허 등록 구분"),
+    operatingIndustry: choice({
+      CONSTRUCTION_RELATED: "CONSTRUCTION_RELATED", NON_CONSTRUCTION_RELATED: "NON_CONSTRUCTION_RELATED",
+    }, input.currentStatus, "운영 중인 사업의 건설업 관련 여부"),
+    ...(operatingIndustryName && { operatingIndustryName }),
+  };
+}
+
+export function purposeRestriction(input: Pick<NonConstructionInput, "industry" | "purpose" | "registrationStatus">) {
+  return input.industry === "fire" && input.purpose === "survey" && input.registrationStatus === "no"
+    ? "소방 실태조사는 보유 면허가 필요합니다. 등록 보유 여부를 확인해 주세요." : null;
+}
 
 export function buildNonConstructionAnnouncementPayload(input: NonConstructionInput): AnnouncementCreatePayload {
-  const restriction = industryRestriction(input.industry, input.pharmaceuticalTarget) || purposeRestriction(input);
+  const restriction = purposeRestriction(input);
   if (restriction) throw new Error(restriction);
-  const industry = industryCodes.get(input.industry);
-  if (!industry || !purposesByIndustry[input.industry]?.includes(input.purpose)) throw new Error("진단 목적을 선택해 주세요.");
-  if (industry === "PHARMACEUTICAL" && !input.pharmaceuticalTarget) throw new Error("의약품 세부 업종을 선택해 주세요.");
-  const target = input.target.trim();
-  const note = input.note.trim();
-  if (!target) throw new Error("진단 대상 업종을 입력해 주세요.");
   const startup = input.businessStatus === "startup";
-  if (!startup && input.financial.capitalScale === null) throw new Error("현재 총자산을 입력해 주세요.");
-  const base: AnnouncementCreatePayload = {
-    industry, businessOwnerType: OWNER_TYPE[input.businessStatus], capital: input.financial.capital,
-    capitalScale: startup ? null : input.financial.capitalScale, purpose: "ETC",
-    requiredLicense: null, heldLicense: null, category: null, currentIndustryStatus: startup ? "NONE" : null,
-    currentIndustryDetail: null, diagnosisReason: null, diagnosisReasonDetail: null,
+  const { capital, capitalScale } = input.financial;
+  if (!startup && capitalScale == null) throw new Error("현재 총자산을 입력해 주세요.");
+  const base = {
+    businessOwnerType: OWNER_TYPE[input.businessStatus], capital,
+    ...(!startup && capitalScale != null && { capitalScale }),
   };
-  if (input.purpose === "survey" || input.purpose === "new-license" || input.purpose === "license") {
-    if (input.purpose === "survey") {
-      const heldLicense = input.heldLicense.trim();
-      if (!heldLicense || heldLicense.length > 100) throw new Error("보유 면허를 100자 이내로 입력해 주세요.");
-      return { ...base, purpose: "STATUS_INVESTIGATION", heldLicense };
+  const operating = (): Operating => {
+    if (startup) return {};
+    if (typeof input.hasExistingBusiness !== "boolean") throw new Error("사업 운영 여부를 선택해 주세요.");
+    return { operatingBusiness: input.hasExistingBusiness };
+  };
+  const registration = () => choice({ yes: "YES", no: "NO", unsure: "UNKNOWN" }, input.registrationStatus, "등록 보유 여부");
+  const note = input.note.trim();
+  const other = note ? { otherPurpose: note } : {};
+  const additional = note ? { additionalRequest: note } : {};
+  const { purpose } = input;
+
+  switch (input.industry) {
+    case "electrical":
+      return { ...base, industry: "ELECTRICAL",
+        purpose: startup ? "NEW_REGISTRATION" : choice({
+          license: "NEW_REGISTRATION", periodic: "REGISTRATION_STANDARD_REPORT",
+          survey: "SURVEY_RESPONSE", transfer: "BUSINESS_TRANSFER",
+        }, purpose, "진단 목적"),
+        electrical: startup ? additional : { ...operating(), ...other },
+      };
+    case "information": {
+      const registrationStatus = registration();
+      return { ...base, industry: "INFORMATION_COMMUNICATION",
+        informationCommunication: { ...operating(), registrationStatus },
+        ...(registrationStatus === "YES" && { purpose: choice({
+          "capital-check": "CAPITAL_CONFIRMATION", transfer: "ACQUISITION_TRANSFER", merger: "MERGER", other: "ETC",
+        }, purpose, "의뢰 목적") }),
+      };
     }
-    const category = startup ? "NEW" : input.category;
-    if (category !== "NEW" && category !== "ADD") throw new Error("신규 등록 또는 업종 추가를 선택해 주세요.");
-    if (!startup && input.hasExistingBusiness === null) throw new Error("사업 운영 여부를 선택해 주세요.");
-    const status = startup || !input.hasExistingBusiness ? "NONE" : input.currentStatus;
-    if (status !== "NONE" && status !== "CONSTRUCTION_RELATED" && status !== "NON_CONSTRUCTION_RELATED") {
-      throw new Error("운영 중인 사업의 건설업 관련 여부를 선택해 주세요.");
+    case "fire": {
+      const contractorType = choice({ specialty: "SPECIALIZED", general: "GENERAL" }, input.fireType, "소방시설공사업 구분");
+      return { ...base, industry: "FIRE_FIGHTING",
+        purpose: choice({ "new-license": "NEW_REGISTRATION", change: "CHANGE_DIAGNOSIS",
+          transfer: "BUSINESS_TRANSFER", survey: "SURVEY_RESPONSE" }, purpose, "진단 목적"),
+        fireFighting: {
+          registrationStatus: registration(), contractorType,
+          ...(contractorType === "GENERAL" && { fields: multiple({
+            mechanical: "MECHANICAL", electrical: "ELECTRICAL",
+          }, input.fireFields, "소방 분야") }),
+          ...licenseDetails(input), ...((purpose === "change" || purpose === "transfer") && other),
+        },
+      };
     }
-    const detail = status === "NONE" ? null : input.currentDetail.trim();
-    if (detail === "") throw new Error("운영 중인 업종명을 입력해 주세요.");
-    return { ...base, purpose: "REQUIRED_LICENSE", category, requiredLicense: target, currentIndustryStatus: status, currentIndustryDetail: detail };
+    case "pharmaceutical":
+      return { ...base, industry: "PHARMACEUTICAL",
+        purpose: choice({ "new-license": "NEW_PERMIT", transfer: "BUSINESS_TRANSFER", "capital-change": "CAPITAL_CHANGE" }, purpose, "진단 목적"),
+        pharmaceutical: {
+          registrationStatus: registration(),
+          sector: choice({ "pharmaceutical-wholesaler": "DRUG_WHOLESALER", "medical-gas": "MEDICAL_GAS",
+            "radioactive-pharmaceutical": "RADIOPHARMACEUTICAL" }, input.pharmaceuticalTarget, "의약품 업종"),
+          ...licenseDetails(input), ...(purpose !== "new-license" && other),
+        },
+      };
+    case "forestry": {
+      if (input.businessStatus === "individual") throw new Error("산림사업법인은 개인사업자로 등록할 수 없습니다.");
+      const status = startup ? undefined : registration();
+      if (status === "YES" && purpose === "new-registration") throw new Error("등록 보유 시 신규 등록을 선택할 수 없습니다.");
+      return { ...base, industry: "FORESTRY",
+        purpose: startup || status === "NO" ? "NEW_REGISTRATION" : choice({
+          "new-registration": "NEW_REGISTRATION", "additional-registration": "ADDITIONAL_REGISTRATION",
+          change: "CHANGE_DIAGNOSIS", survey: "SURVEY_RESPONSE",
+        }, purpose, "진단 목적"),
+        forestry: { ...operating(), ...(status && { registrationStatus: status }), ...additional,
+          sectors: multiple({
+            "forest-management-survey": "FOREST_MANAGEMENT_PLANNING_AND_SURVEY",
+            "forest-tending-pest-control": "FOREST_TENDING_AND_PEST_CONTROL",
+            "urban-forest": "URBAN_FOREST_CREATION_AND_MANAGEMENT",
+            "forest-civil-engineering": "FOREST_CIVIL_ENGINEERING",
+            "recreation-forest": "RECREATIONAL_FOREST_CREATION",
+            "forest-trail": "FOREST_TRAIL_CREATION_AND_MANAGEMENT",
+          }, input.forestryFields, "산림사업 분야"),
+        },
+      };
+    }
+    case "national-heritage": {
+      const repairType = choice({
+        "general-national-heritage-repair": "GENERAL", "specialty-national-heritage-repair": "SPECIALIZED",
+        "national-heritage-design": "SURVEY_DESIGN", "national-heritage-supervision": "SUPERVISION",
+      }, purpose, "국가유산수리업 구분");
+      const sector = repairType === "GENERAL" ? "REPAIR_AND_DANCHEONG" : repairType === "SPECIALIZED" ? choice({
+        landscaping: "LANDSCAPING", "conservation-science": "CONSERVATION_SCIENCE", "plant-protection": "PLANT_PROTECTION",
+        dancheong: "DANCHEONG", woodwork: "CARPENTRY", stonework: "STONEWORK", "roof-tile": "ROOF_TILING",
+        plastering: "PLASTERING", ondol: "ONDOL",
+      }, input.heritageSector, "진단 대상 업종") : undefined;
+      return { ...base, industry: "NATIONAL_HERITAGE", purpose: "ETC",
+        nationalHeritage: { repairType, ...(sector && { sector }), ...other } };
+    }
+    case "other": {
+      const target = input.target.trim();
+      if (!target) throw new Error("진단 대상 업종을 입력해 주세요.");
+      if (!note) throw new Error("진단 목적을 입력해 주세요.");
+      return { ...base, industry: "ETC", purpose: "ETC", capitalScale: startup ? null : capitalScale,
+        requiredLicense: null, heldLicense: null, category: null, currentIndustryStatus: startup ? "NONE" : null,
+        currentIndustryDetail: null, diagnosisReason: "ETC", diagnosisReasonDetail: [target, "기타", note].join(" · ") };
+    }
+    default: throw new Error("진단 분야를 선택해 주세요.");
   }
-  const [diagnosisReason, label] = otherPurposes[input.purpose];
-  if ((input.purpose === "custom" || input.purpose === "other") && !note) throw new Error("진단 목적을 입력해 주세요.");
-  return { ...base, diagnosisReason, diagnosisReasonDetail: [target, label, note].filter(Boolean).join(" · ") };
 }
 
 const OWNER_TYPE: Record<BusinessStatus, AnnouncementCreatePayload["businessOwnerType"]> = {

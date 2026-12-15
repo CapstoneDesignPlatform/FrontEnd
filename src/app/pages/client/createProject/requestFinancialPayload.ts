@@ -5,6 +5,14 @@ export function normalizeFinancialInput(value: string): string {
   return value;
 }
 
+// Group digits only outside the editor so typing a fifth digit never produces "1,0000".
+export function formatFinancialInput(value: string, editing: boolean): string {
+  if (editing || !/^\d+(\.\d*)?$/.test(value)) return value;
+  const [whole, fraction] = value.split(".");
+  const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  return fraction === undefined ? grouped : grouped + "." + fraction;
+}
+
 export function parseFinancialAmount(value: string): number | null {
   const normalized = normalizeFinancialInput(value);
   if (!/^\d+(\.\d{1,2})?$/.test(normalized)) return null;

@@ -188,7 +188,7 @@ export function ProjectListExpert() {
                 <SelectItem value="all">전체 유형</SelectItem>
                 <SelectItem value="필요 면허">필요 면허</SelectItem>
                 <SelectItem value="실태 조사">실태 조사</SelectItem>
-                <SelectItem value="주기적 신고">주기적 신고</SelectItem>
+                <SelectItem value="등록기준 신고">등록기준 신고</SelectItem>
                 <SelectItem value="기타">기타</SelectItem>
               </SelectContent>
             </Select>

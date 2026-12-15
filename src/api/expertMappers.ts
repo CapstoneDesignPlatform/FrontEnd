@@ -30,7 +30,7 @@ import type {
 const jobPostTypeLabels: Record<JobPostTypeCode, JobPostTypeLabel> = {
   LICENSE: "필요 면허",
   SURVEY: "실태 조사",
-  PERIODIC_REPORT: "주기적 신고",
+  PERIODIC_REPORT: "등록기준 신고",
   ETC: "기타",
 };
 
@@ -55,7 +55,9 @@ const industryLabels: Record<string, string> = {
   ETC: "기타",
   FIRE_FIGHTING: "소방시설공사업",
   INFORMATION_COMMUNICATION: "정보통신공사업",
-  PHARMACEUTICAL: "의약품도매상",
+  PHARMACEUTICAL: "의약품",
+  FORESTRY: "산림",
+  NATIONAL_HERITAGE: "국가유산",
 };
 
 const businessTypeLabels: Record<string, string> = {
